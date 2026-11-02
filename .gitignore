@@ -1,0 +1,16 @@
+# 数据、预测图、权重不进 Git（开头的 / 表示只匹配仓库根目录，不会误伤 src/fivestopo/data/）
+/data/
+/results/runs/
+/results/qc/fov/
+/results/failure/cases/
+*.pt
+*.pth
+*.npz
+
+# Python
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+.venv/
+.env

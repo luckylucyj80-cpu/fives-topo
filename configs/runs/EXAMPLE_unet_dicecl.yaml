@@ -1,0 +1,7 @@
+# 示例：只写与 base.yaml 不同的字段。真实实验的文件名应等于 run_id（见 SPEC 4.2）。
+model: unet
+loss: dice_cldice
+alpha: 0.5
+skel_iter_k: 5
+res: r1024
+seed: 1

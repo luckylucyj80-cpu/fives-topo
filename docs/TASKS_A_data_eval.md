@@ -1,0 +1,285 @@
+# 成员 A 任务书 · 数据与评估
+
+> 先读 `AGENTS.md` 和 `docs/SPEC.md`。本文件中的路径、列名、签名都来自 SPEC，冲突时以 SPEC 为准。
+> 你拥有的目录：`src/fivestopo/data/`、`src/fivestopo/eval/`、`scripts/a_*.py`、对应的 `tests/`。
+
+## 你在整个项目里的位置
+- 你是**上游**：B 训练要用你的数据和 `load_sample()`；C 统计要用你的 `all_metrics.csv`。
+- 你也是**质检员**：所有 run 都要通过你的 `validate_run_dir()` 和评估脚本才算数。
+- 先做 A1–A6（数据，检查点 J1），再做 A7–A9（假预测和评估，检查点 J2、J3）。
+
+| 任务 | T 编号 | 检查点 | 被谁等着 |
+|---|---|---|---|
+| A1 元数据 | T03 | J1 | 全员 |
+| A2 FOV 掩码 | T04 | J1 | B、C |
+| A3 数据划分 | T05 | J1 | 全员 |
+| A4 预处理与多分辨率 | T06 | J1 | B |
+| A5 统一读取接口 | T06 | J1 | B、C |
+| A6 GT 拓扑与阈值 | T07 | J1 | B（k）、你自己（细血管阈值）、C |
+| A7 假预测生成 | — | J2 | C |
+| A8 指标库 | T18、T19 | J2 | 你自己、C、B（选模型时用 cldice） |
+| A9 评估、格式检查与汇总 | T18 | J2、J3 | C |
+| A10 外部验证与人类上限 | T21 | J4 | C |
+| A11 失败分析第二评分员 | T20 | J4 | C |
+
+---
+
+## A1 下载 FIVES 并生成元数据
+
+**目标**：得到 `data/processed/metadata.csv`（SPEC 3.3）。
+
+**措施**
+1. 手动从 figshare（doi 10.6084/m9.figshare.19688169）下载，解压到 `data/raw/FIVES/`。
+2. `src/fivestopo/data/metadata.py`：
+   - 扫描 `train/` 和 `test/` 下的原图和标注文件夹。文件夹名可能是 `Ground truth` 或 `Ground Truth`，要兼容。
+   - 从文件名 `n_X.png` 解析序号和疾病字母，生成 `image_id`（SPEC 3.2）。
+   - 读 `Quality Assessment.xlsx` 的 `Train`、`Test` 两个 sheet（需要 `openpyxl`）。FIVES 原文说列依次是：疾病、序号、光照与色彩、模糊、低对比度。**先打印每个 sheet 的前 5 行，按实际表头映射列，不要猜。**
+   - 用"集合 + 序号"把质量分合并到每张图；如果表里的疾病和文件名后缀不一致，报错并列出冲突项。
+3. `scripts/a_prepare_data.py --step metadata` 调用它。
+
+**验收**
+- 共 800 行，训练 600、测试 200；`image_id` 无重复。
+- 打印每个集合的"疾病 × q_sum"计数表，存到 `results/qc/metadata_counts.csv`（提交）。
+- 测试集每类是不是 50 张，以实际为准写进 `results/qc/metadata_counts.csv`，不要假设。
+- 所有原图都是 2048×2048；如有例外，列出来并在群里说明。
+
+```text
+给 AI 的提示：
+你在 fives-topo 仓库工作。先读 AGENTS.md、docs/SPEC.md 第 3.1–3.3 节、docs/TASKS_A_data_eval.md 的 A1。
+实现 src/fivestopo/data/metadata.py 和 scripts/a_prepare_data.py 的 --step metadata。
+先写一段代码打印 Quality Assessment.xlsx 每个 sheet 的前 5 行和列名给我看，确认列含义后再写合并逻辑。
+读写文件用 fivestopo.common.io 和 fivestopo.common.paths。完成后告诉我输出路径和计数表。
+```
+
+---
+
+## A2 FOV 掩码
+
+**目标**：每张图一个视野掩码，2048×2048，存 `data/processed/r2048/fov/<image_id>.png`。
+
+**措施**（`src/fivestopo/data/fov.py`）
+```python
+def make_fov(rgb: np.ndarray, erode_px: int = 5) -> np.ndarray   # bool [H,W]
+```
+1. 取红通道，Otsu 阈值。
+2. 保留最大连通域，填洞，用半径 `erode_px` 的圆盘腐蚀。
+3. 兜底：如果 FOV 面积占全图比例不在 [0.4, 0.9]，改用"红通道 > 10"再做第 2 步，并记录这张图。
+
+**验收**
+- 自动检查：每张图 GT 血管像素落在 FOV 外的比例 < 0.5%；超出的列入 `results/qc/fov_issues.csv`。
+- 人工检查：随机 20 张 + 最暗的 20 张（按红通道均值），把 FOV 边界画在原图上，存到 `results/qc/fov/`（不提交图片，只在群里发几张）。
+- 单元测试：合成一个 256×256 的亮圆盘 + 噪声，`make_fov` 的结果与圆盘的 IoU > 0.95。
+
+```text
+给 AI 的提示：
+读 AGENTS.md、docs/SPEC.md 第 3.5 节、TASKS_A 的 A2。实现 src/fivestopo/data/fov.py 的 make_fov，
+写 tests/test_data_fov.py（合成圆盘测试），并在 scripts/a_prepare_data.py 加 --step fov，
+同时输出 results/qc/fov_issues.csv 和抽查叠加图。不要改 SPEC 规定的参数。
+```
+
+---
+
+## A3 数据划分
+
+**目标**：`data/processed/splits/{train,val,test}.csv`（SPEC 3.4）。
+
+**措施**（`src/fivestopo/data/splits.py`）
+1. `test` = 官方测试集全部 200 张。
+2. 官方训练集 600 张按"疾病 × q_sum"分层，每层抽 10%（按最大余数法凑满 60 张），随机种子 2024 → `val`；其余 540 张 → `train`。
+3. 不用 sklearn，用 numpy 的 `default_rng(2024)` 实现。
+
+**验收**
+- 三个集合不重叠、合计 800。
+- 输出各集合的"疾病 × q_sum"分布到 `results/qc/split_distribution.csv`（提交）。
+- **三人各自运行后，三个 csv 的 md5 完全一致**（检查点 J1 的一部分）。
+
+```text
+给 AI 的提示：
+读 SPEC 第 3.4 节和 TASKS_A 的 A3。实现 splits.py 和 a_prepare_data.py --step splits。
+要求结果完全可复现：同样的 metadata.csv 必须得到同样的划分。写单元测试验证分层比例和不重叠。
+```
+
+---
+
+## A4 预处理与多分辨率版本
+
+**目标**：生成 `data/processed/{r2048,r1024,r512}/{images,labels,fov}/`（SPEC 3.5）。
+
+**措施**（`src/fivestopo/data/preprocess.py`）
+```python
+def preprocess_image(rgb: np.ndarray, fov: np.ndarray) -> np.ndarray       # uint8，绿通道 + CLAHE，FOV 外为 0
+def resize_image(img: np.ndarray, size: int) -> np.ndarray                 # INTER_AREA
+def resize_mask(mask: np.ndarray, size: int) -> np.ndarray                 # float + INTER_AREA + >=0.5
+```
+1. 严格按 SPEC 3.5 的步骤和参数，不得改动。
+2. 脚本支持断点续跑：已存在的文件跳过，`--overwrite` 时重做；可选 `--workers` 多进程。
+3. **额外产出（为分辨率论点服务）**：对每张图在三个分辨率下计算 GT 的连通域数和骨架端点数，存 `results/qc/downsample_topology.csv`：`image_id, res, b0, ep`。这能直接说明"缩小分辨率会把细血管打断"。
+
+**验收**
+- 三个分辨率各 800 × 3 个文件，尺寸正确。
+- 单元测试：一条 2 像素宽的斜线，`resize_mask` 缩到一半后仍然连通（用最近邻会断，用来对比）。
+- 在群里发 `downsample_topology.csv` 的汇总：三个分辨率下 GT 连通域数的中位数。
+
+```text
+给 AI 的提示：
+读 SPEC 第 3.5 节和 TASKS_A 的 A4。实现 preprocess.py 和 a_prepare_data.py --step preprocess。
+参数必须与 SPEC 完全一致（CLAHE clip 2.0、8×8；缩放用 INTER_AREA；掩码先转 float 再阈值 0.5）。
+另外生成 results/qc/downsample_topology.csv。写一个"细斜线缩放后仍连通"的单元测试。
+```
+
+---
+
+## A5 统一读取接口
+
+**目标**：实现 SPEC 3.6 的 `list_ids`、`load_sample`、`load_label_2048`、`normalize`。B 的训练和推理、C 的基线都依赖它。
+
+**措施**（`src/fivestopo/data/sample.py`）
+- 签名、返回值的键名、dtype 必须与 SPEC 3.6 一致。
+- `normalize`：FOV 内 z-score，FOV 外为 0。
+- 不在模块导入时读任何文件；读 metadata 时用 `functools.lru_cache`。
+
+**验收**
+- 单元测试：`normalize` 后 FOV 内均值约 0、标准差约 1，FOV 外全 0。
+- 在 J1 时，B 用 `load_sample("train_001_A", "r1024")` 读出三个数组并画出来，确认无误。
+
+```text
+给 AI 的提示：
+读 SPEC 第 3.6 节。严格按签名实现 src/fivestopo/data/sample.py，写 tests/test_data_sample.py
+（用临时目录造 2 张假图，不依赖真实数据）。B 会直接调用这些函数，任何签名变化都必须先改 SPEC。
+```
+
+---
+
+## A6 GT 拓扑分析与阈值文件
+
+**目标**：`data/processed/thresholds.json`（SPEC 3.7）和 `results/metrics/gt_topology.csv`（SPEC 5.4）。
+
+**措施**（`src/fivestopo/data/gt_analysis.py`，可调用你在 A8 写的拓扑函数）
+1. 对每张 GT（r2048）：骨架、欧氏距离变换、骨架上的半径、连通域数、环数、端点数、面积 < 50 像素的碎片数。
+2. **半径分位数只用官方训练集（600 张）**；测试集只做描述统计，不参与阈值计算。
+3. 按 SPEC 3.7 计算 `thin_radius_px`、`radius_bins_px_r2048`、`skel_iter_k`。`radius_bins_px_r2048` 默认用 `[0, p10, p33, p50, p95, 1000]` 再取 0.5 的整数倍，保证每档样本量不太少。
+4. 画半径直方图，按疾病分色，存 `results/figures/figS1_radius_hist.png`。
+5. 把每张 GT 的骨架、半径图缓存到 `data/processed/gt_cache/<image_id>.npz`，评估时复用以提速。
+
+**验收**
+- `thresholds.json` 字段齐全；`gt_topology.csv` 800 行。
+- 在群里报告：每类疾病 GT 的连通域数中位数、碎片数中位数。这是"GT 本身有断点"的直接证据。
+- 把 `thin_radius_px` 和 `skel_iter_k` 的值通知 B 和 C，并由 C 写进预注册文档。
+
+```text
+给 AI 的提示：
+读 SPEC 第 3.7、5.1、5.4 节和 TASKS_A 的 A6。实现 gt_analysis.py 和 a_prepare_data.py --step gt。
+半径分位数只能用 official_split == "train" 的图像。拓扑函数从 src/fivestopo/eval/topology.py 导入（A8 实现）；
+如果 A8 还没写，先在 topology.py 里实现 skeleton_radius、betti0、betti1、endpoints 四个函数和测试。
+```
+
+---
+
+## A7 假预测生成（让 C 不用等训练）
+
+**目标**：造出与真 run 格式完全一致的"假预测"，让评估、统计、血管参数流水线在训练结束前就能打通。
+
+**措施**（`src/fivestopo/eval/fake_runs.py`，脚本 `scripts/a_make_fake_runs.py`）
+1. 生成 12 个假 run，模仿主实验的 2×2×3：`fake_{unet|frunet}_{dice|dicecl}_s{1,2,3}`。
+2. 每张 val、test 图：从 GT 出发，在骨架上随机取若干点，用半径 4 的圆盘擦掉造成断点，再高斯模糊（σ=1）作为概率图。断点数：unet+dice 80、unet+dicecl 50、frunet+dice 70、frunet+dicecl 45，每个种子随机波动 ±10。
+3. 另加 `fake_perfect`（概率 = GT），用于检查指标是否满分。
+4. `run_meta.json` 按 SPEC 4.3 填写，`kind="fake"`、`is_fake=true`；`threshold.json` 的阈值固定 0.5、`criterion="fixed"`。
+
+**验收**
+- 所有假 run 通过 `validate_run_dir`。
+- `fake_perfect` 的 dice、cldice 都是 1，各类误差为 0。
+- 有意设计的效果能被统计出来：dicecl 组的 `ep_diff` 明显小于 dice 组。
+
+```text
+给 AI 的提示：
+读 SPEC 第 4.3 节和 TASKS_A 的 A7。实现 fake_runs.py 和 scripts/a_make_fake_runs.py，
+输出目录格式必须与 SPEC 4.3 完全一致（概率图 2048×2048 uint8、run_meta.json、threshold.json）。
+这些 run 只用于联调，is_fake 必须为 true。
+```
+
+---
+
+## A8 指标库
+
+**目标**：实现 SPEC 5.1 的全部指标，作为全项目唯一的指标实现。
+
+**措施**（`src/fivestopo/eval/metrics.py` 和 `topology.py`）
+```python
+# topology.py
+def skeleton(mask: np.ndarray) -> np.ndarray                       # bool
+def skeleton_radius(gt: np.ndarray) -> tuple[np.ndarray, np.ndarray]  # (skel bool, radius float32；非骨架处为 0)
+def betti0(mask: np.ndarray) -> int                                 # 8 邻域
+def betti1(mask: np.ndarray) -> int                                 # 对 ~mask 的 4 邻域连通域数 - 1
+def endpoints(skel: np.ndarray) -> int
+def betti_matching_error(pred: np.ndarray, gt: np.ndarray) -> float # 失败时返回 nan 并记日志
+
+# metrics.py
+def binarize(prob: np.ndarray, threshold: float, fov: np.ndarray) -> np.ndarray
+def dice(p, g) -> float;  sens(p, g) -> float;  spec(p, g, fov) -> float
+def cldice(p, g) -> float                       # S(P) 为空时返回 0
+def thin_sensitivity(p, skel_g, radius_g, thr) -> float
+def recall_by_radius(p, skel_g, radius_g, bins) -> list[float]
+def compute_all(prob, threshold, gt, fov, thresholds_cfg, gt_cache=None) -> dict
+    # 键名与 SPEC 5.1 的列名完全一致
+```
+- 所有函数输入都先与 FOV 求交（`compute_all` 里统一做）。
+- 分母为 0 时：dice、cldice 返回 0；sens、thin_sensitivity 返回 nan。
+- Betti matching：用 GitHub 上的 nstucki/Betti-matching。先读它的 README 学会调用；先在一张 2048 图上计时，超过 30 秒就改为 4×4 分块计算后相加，并写进 `results/metrics/README.md`。Windows 装不上就只在 Linux 服务器上算。
+- 速度目标：不含 Betti matching 时，单张图全部指标 < 10 秒（使用 `gt_cache`）。
+
+**验收（tests/test_eval_metrics.py，用 64×64 合成图）**
+- 一条完整的 5 像素粗横线：与自身比较 dice=cldice=1，所有误差为 0。
+- 把它从中间切断：b0_pred=2、b0_gt=1、ep_diff=+2、cldice < 1。
+- 一个空心圆环：betti1 = 1。
+- 粗线（半径 4）加细线（半径 1）：thin_sensitivity 只对细线敏感。
+
+```text
+给 AI 的提示：
+读 SPEC 第 5.1 节和 TASKS_A 的 A8。在 src/fivestopo/eval/topology.py 和 metrics.py 实现所列函数，
+定义必须与 SPEC 5.1 逐字对应。先写 tests/test_eval_metrics.py 里列出的四个合成测试，再实现函数。
+Betti matching 单独封装，装不上时返回 nan，不能让整个评估失败。
+```
+
+---
+
+## A9 评估、格式检查与汇总
+
+**目标**：一条命令评估一个 run；一条命令汇总所有 run。
+
+**措施**
+1. `src/fivestopo/eval/evaluate_run.py`：
+   - `validate_run_dir(run_id) -> list[str]`：检查 SPEC 4.3 的每一条（文件是否齐全、尺寸是否 2048、val 和 test 是否完整、run_meta 字段、status）。
+   - `evaluate_run(run_id, split="test", workers=4) -> Path`：读 `threshold.json`，逐图 `compute_all`，写 `results/metrics/<run_id>.csv`（val 时写 `<run_id>__val.csv`）。
+2. `src/fivestopo/eval/collect.py`：合并成 `results/all_metrics.csv`（SPEC 5.3），默认排除假 run，`--include-fake` 时包含。
+3. 脚本：`scripts/a_check_run.py --run X`、`scripts/a_evaluate.py --run X [--split test] [--overwrite]`、`scripts/a_evaluate.py --all`（评估所有 status=done 且还没有指标的 run）、`scripts/a_collect.py`。
+
+**验收**
+- J2：在 12 个假 run 上全部跑通，`all_metrics.csv --include-fake` 列名与 SPEC 5.3 一致。
+- J3：B 的第一个真 run 交过来后，**不改任何代码**就能评估。
+
+```text
+给 AI 的提示：
+读 SPEC 第 4.3、5.2、5.3 节和 TASKS_A 的 A9。实现 evaluate_run.py、collect.py 和四个脚本。
+validate_run_dir 要把每个问题写成一句中文说明，方便 B、C 自查。评估支持多进程和断点续跑。
+```
+
+---
+
+## A10 外部验证与人类上限（★ 深入，工作量小）
+
+**措施**
+1. 下载 DRIVE（测试集含第二位标注者）和 CHASE_DB1，按 A2、A4 的方法生成 FOV 和预处理图。
+2. 尺度对齐：测出 FIVES 在主实验分辨率下的 FOV 直径，把外部图像缩放到相同直径后推理（调用 B 的 `build_model`、`predict_image`），再把预测缩回原尺寸评估。
+3. 指标写 `results/metrics/<run_id>__drive.csv`、`__chase.csv`。
+4. **人类上限**：DRIVE 测试集上用第二位标注者对第一位计算全部指标，写 `results/metrics/human_drive.csv`。
+
+```text
+给 AI 的提示：
+读 TASKS_A 的 A10。外部数据只做测试、不训练。复用 A2/A4 的函数和 A8 的 compute_all，
+推理调用 fivestopo.models.build_model 和 fivestopo.infer.predict_image。
+```
+
+---
+
+## A11 失败分析第二评分员
+C 会生成失败案例截图和 `cases.csv`。你独立给每个案例分类，填 `results/failure/labels_A.csv`，**不要看 C 的分类**。之后两人讨论分歧。
