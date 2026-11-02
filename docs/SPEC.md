@@ -56,7 +56,7 @@ flowchart LR
 | 主实验 | unet、frunet | dice、dice_cldice | `RES_MAIN`（r1024 或 r2048，由 B 试跑后三人决定） | 1、2、3 | 12 | B |
 | α 扫描 | unet、frunet | dice_cldice，α ∈ {0.3, 0.5, 0.7} | RES_MAIN | 1 | 6 | B |
 | k 扫描 | unet | dice_cldice，k 取 3 档 | RES_MAIN | 1 | 3 | B |
-| 分辨率对照 | unet | dice、dice_cldice | r512 整图输入 | 1、2、3 | 6 | B |
+| 分辨率对照 | unet | dice、dice_cldice | r512 整图输入 | 1、2、3 | 6 | A（用 B 的训练脚本） |
 | 传统方法 | frangi | — | r2048 | — | 1 | C |
 | 后处理对照 | 主实验 unet+dice 的输出做闭运算 | — | — | 1、2、3 | 3 | C |
 | 可选 | unet | skelrecall 或 cbdice | RES_MAIN | 1、2、3 | 3 | B |
@@ -444,3 +444,4 @@ ep_pred, ep_gt, ep_diff, thin_sens, rec_bin1, rec_bin2, rec_bin3, rec_bin4, rec_
 | 日期 | 改了什么 | 谁提议 | 三人同意 |
 |---|---|---|---|
 | 2026-11-02 | 初版 | — | — |
+| 2026-11-02 | 分辨率对照改由 A 负责；A 可在 `configs/runs/` 新增自己负责的实验配置 | 孙炳杰 | 是 |

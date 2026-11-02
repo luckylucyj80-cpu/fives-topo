@@ -14,7 +14,7 @@
 | B | 模型与训练 | [docs/TASKS_B_model_train.md](docs/TASKS_B_model_train.md) | 搭仓库；训练全部模型；按统一格式输出预测 |
 | C | 分析与临床 | [docs/TASKS_C_analysis_clinical.md](docs/TASKS_C_analysis_clinical.md) | 写预注册；做基线、统计、血管参数、失败分析、图表和报告 |
 
-报告、答辩三人一起完成。按 PPT 原来的分工，可以是 A 沈煜楠、B 陈俊涛、C 孙炳杰，由组内最终确定。每人再认领一项别人线上的任务作为备份。
+**已确定**：A 孙炳杰、B 沈煜楠、C 陈俊涛。分辨率对照实验由 A 负责；报告按章节分写，C 统稿。每人的备份角色见 `docs/TASK_BOARD.md`。
 
 ## 文档地图
 

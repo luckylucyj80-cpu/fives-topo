@@ -21,6 +21,7 @@
 | A9 评估、格式检查与汇总 | T18 | J2、J3 | C |
 | A10 外部验证与人类上限 | T21 | J4 | C |
 | A11 失败分析第二评分员 | T20 | J4 | C |
+| A12 分辨率对照实验 | T15 | J4 | C |
 
 ---
 
@@ -283,3 +284,29 @@ validate_run_dir 要把每个问题写成一句中文说明，方便 B、C 自�
 
 ## A11 失败分析第二评分员
 C 会生成失败案例截图和 `cases.csv`。你独立给每个案例分类，填 `results/failure/labels_A.csv`，**不要看 C 的分类**。之后两人讨论分歧。
+
+---
+
+## A12 分辨率对照实验（★ 深入，2026-11-02 由 B 转来）
+
+**目标**：检验"前人把图缩到 512 训练，掩盖了拓扑损失的作用"这一推断。这是全课题最有说服力的一张图（C9 的 `fig2_resolution.png`）。
+
+**前提**：B 的训练脚本（B5）、推理（B6）已完成，`WholeImageDataset` 和 `mode: whole` 可用；B7 已定下主实验分辨率 `RES_MAIN`；你能使用训练用的 4090。
+
+**措施**
+1. 你**不改 B 的代码**，只在 `configs/runs/` 下新增 6 个实验配置：unet × {dice, dice_cldice} × 种子 {1, 2, 3}，`res: r512`、`mode: whole`。α 和 k 用 B8 选定的值，k 取 `thresholds.json` 中 `skel_iter_k.r512`。
+2. 用 B 的 `scripts/b_run_all.py --list configs/runs/resolution.txt` 依次训练。预测会自动上采样到 2048。
+3. 用你的 `a_evaluate.py` 评估，和主实验中 unet 的 6 个 run 放在一起比较。
+4. 结合 A4 产出的 `results/qc/downsample_topology.csv`：GT 本身在 512 下断了多少，模型在 512 下又断了多少，两者对照着解释。
+5. 先自己出一张对比表发群里，正式统计（`res × loss` 交互项）和成图由 C 完成。
+
+**验收**
+- 6 个 run 全部 status=done，通过 `a_check_run.py`，指标已进 `all_metrics.csv`。
+- 群里发出对比表：两种分辨率 × 两种损失下的 cldice、ep_diff、thin_sens 均值 ± 种子间标准差。
+
+```text
+给 AI 的提示：
+读 AGENTS.md、SPEC 第 0.3、4.2 节和 TASKS_A 的 A12。在 configs/runs/ 下按 SPEC 4.2 的命名生成 6 个 r512 整图模式的配置
+（只写与 base.yaml 不同的字段），并生成清单 configs/runs/resolution.txt。不要修改 src/fivestopo/ 下 B 的任何代码。
+再写 scripts/a_resolution_table.py，从 all_metrics.csv 生成分辨率 × 损失的对比表。
+```

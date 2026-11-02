@@ -18,7 +18,7 @@
 | B6 推理与阈值选择 | T10 | J3 | A、C |
 | B7 试跑与算力估计 | T12 | J3 | 全员（决定分辨率） |
 | B8 α 与 k 扫描 | T14 | J4 | — |
-| B9 主实验与分辨率对照 | T13、T15 | J4 | A、C |
+| B9 主实验 | T13 | J4 | A、C |
 | B10 第三种损失（可选） | T17 | J4 | — |
 
 ---
@@ -203,13 +203,13 @@ FR-UNet 先去 https://github.com/lseventeen/FR-UNet 读模型源码，复制时
 
 ---
 
-## B9 主实验与分辨率对照
+## B9 主实验
 
 **措施**
 1. 在 `configs/runs/` 下为每个实验写 yaml（SPEC 0.3 的实验矩阵），文件名就是 run_id。
-2. 写 `scripts/b_run_all.py --list configs/runs/main.txt`：按清单顺序依次训练，已完成（status=done）的跳过，失败的记录后继续下一个。
+2. 写 `scripts/b_run_all.py --list configs/runs/main.txt`：按清单顺序依次训练，已完成（status=done）的跳过，失败的记录后继续下一个。这个脚本 A 做分辨率对照（A12）时也会用。
 3. 主实验：unet、frunet × dice、dice_cldice × 种子 1、2、3。
-4. 分辨率对照：unet × dice、dice_cldice × r512 整图模式（`mode: whole`）× 种子 1、2、3；预测同样上采样到 2048。
+4. 分辨率对照已转给 A（A12）。你只需保证 `WholeImageDataset` 和 `mode: whole` 能正常训练和推理，并告诉 A 怎么使用训练机器。
 5. 每完成一批，同步 `results/runs/` 给 A，并在群里报告哪些 run 已完成。
 
 **验收**
