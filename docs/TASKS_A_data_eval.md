@@ -340,6 +340,21 @@ def compute_all(prob, threshold, gt, fov, thresholds_cfg, gt_cache=None) -> dict
 Betti matching 单独封装，装不上时返回 nan，不能让整个评估失败。
 ```
 
+**实际结果（2026-11-03）**
+- `metrics.py` 按 SPEC 5.1 实现全部 20 列（`METRIC_COLUMNS`），`compute_all` 新增可选参数 `with_bm=True`（不影响 SPEC 里的签名）。10 个合成测试通过，含任务书要求的四个。
+- 速度：用 `gt_cache` 时，真实 2048 图单张全部指标约 **0.17 秒**（远低于 10 秒的目标）。
+- Betti matching：本机没有装 `betti_matching`，`bm_err` 返回 nan。封装里的调用方式是占位写法，**未验证**；到服务器上第一次用之前，必须先读该库 README，并用合成图核对。
+- `rec_bin` 分档按左开右闭，与 `thin_sens` 的 `R <= thr` 一致（`gt_analysis.radius_bin_index`）。
+
+**两个定义问题（在 20 张 test 图和假 run 上测量，需三人决定是否改 SPEC 5.1）**
+
+| 问题 | 测量结果 | 建议 |
+|---|---|---|
+| 环数 b1 被 GT 里的小针孔抬高 | GT 环数中位数 35.5，填掉面积 < 10 像素的孔后为 21。假预测经过模糊，针孔被填平，于是 b1_err 中位数约 23，填孔后约 5。真模型同样不会画出这些针孔 | **改**：计算 b1 前，P 和 G 都填掉面积 < 10 像素的孔。否则 b1_err 主要反映标注针孔，而不是模型 |
+| 端点数 ep 被骨架毛刺抬高 | GT 端点中位数 113.5，剪掉短于 10 像素的末端分支后 69.5（约 39% 是毛刺）。但剪枝也会剪掉断点留下的短残端：假 run 上 dice 与 dicecl 组的 ep_diff 差距从 111 对 52.5 缩小到 96 对 62 | **暂不改**：毛刺在 P 和 G 上都有，相减后大部分抵消。等 J3 第一个真 run 出来，再看真实预测的毛刺是否明显多于 GT |
+
+目前代码完全按 SPEC 原定义计算；三人同意后，再改 SPEC 和 `topology.betti1` 的调用处。
+
 ---
 
 ## A9 评估、格式检查与汇总
