@@ -29,6 +29,15 @@
 
 **目标**：得到 `data/processed/metadata.csv`（SPEC 3.3）。
 
+**已核实的数据事实（2026-11-03，孙炳杰本地数据）**
+- 目录：`train/Original`、`train/Ground truth`、`test/Original`、`test/Ground truth`、`Quality Assessment.xlsx`，与 SPEC 3.1 一致。
+- `train/Original` 里多了一个 Windows 缩略图缓存 `Thumbs.db`。**只匹配 `*.png`**，不要按文件个数断言。
+- 每类图像数：训练集 A/D/G/N 各 150，测试集各 50。
+- 全部 1600 张都是 2048×2048、8 位。原图都是 RGB。标注大多是三通道相同的 RGB（只有 0 和 255），有 10 张是 RGBA（train 的 107–111_A、261_D、316_G、404_G，test 的 28_A、29_A），但 alpha 全为 255，`common.io.read_mask` 读出来是对的。
+- 质量表两个 sheet `Train`（600 行）、`Test`（200 行），表头为 `Disease, Number, IC, Blur, LC`：`IC` = 光照与色彩 → `q_illum`，`Blur` → `q_blur`，`LC` = 低对比度 → `q_contrast`，取值 0/1。`Disease` 是字母 A/D/G/N。
+- 表中"序号 + 疾病"与文件名完全一致（0 处不符）；三项合格数合计 644 / 669 / 765，与 FIVES 原文表 3 吻合。
+- 本地数据通过目录链接（junction）放在 `data/raw/FIVES`，实际文件在 D 盘。代码只通过 `paths.raw_fives_dir()` 访问，不要写死 D 盘路径。
+
 **措施**
 1. 手动从 figshare（doi 10.6084/m9.figshare.19688169）下载，解压到 `data/raw/FIVES/`。
 2. `src/fivestopo/data/metadata.py`：
