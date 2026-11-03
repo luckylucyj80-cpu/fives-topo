@@ -17,6 +17,7 @@ from tqdm import tqdm
 from fivestopo.common import io, paths
 from fivestopo.data import fov as fov_mod
 from fivestopo.data import metadata
+from fivestopo.data import splits as splits_mod
 
 STEPS = ("metadata", "fov", "splits", "preprocess", "gt")
 GT_OUTSIDE_LIMIT = 0.005  # GT 血管落在 FOV 外的比例上限（0.5%）
@@ -113,6 +114,34 @@ def step_fov(args: argparse.Namespace) -> None:
     print(f"眼底贴到图像边缘、边框上是真血管：{len(edge)} 张，FOV 保留")
 
 
+def step_splits(args: argparse.Namespace) -> None:
+    """A3：生成 data/processed/splits/{train,val,test}.csv 和 results/qc/split_distribution.csv"""
+    import hashlib
+
+    meta = pd.read_csv(metadata.metadata_path())
+    splits = splits_mod.make_splits(meta)
+    problems = splits_mod.check_splits(meta, splits)
+    if problems:
+        print("划分检查发现问题：")
+        for p in problems:
+            print(f"  - {p}")
+        sys.exit(1)
+
+    written = splits_mod.write_splits(splits)
+    table = splits_mod.distribution_table(meta, splits)
+    qc_path = paths.results_root() / "qc" / "split_distribution.csv"
+    qc_path.parent.mkdir(parents=True, exist_ok=True)
+    table.to_csv(qc_path, index=False, encoding="utf-8", lineterminator="\n")
+
+    print(f"随机种子 {splits_mod.SEED}，验证集比例 {splits_mod.VAL_FRACTION}")
+    for name, path in written.items():
+        md5 = hashlib.md5(path.read_bytes()).hexdigest()
+        print(f"  {name:5s} {len(splits[name]):4d} 张  {path}  md5={md5}")
+    print(f"分布表: {qc_path}")
+    print()
+    print(table.to_string(index=False))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="成员 A 的数据准备步骤")
     parser.add_argument("--step", required=True, choices=STEPS, help="要执行的步骤")
@@ -122,7 +151,7 @@ def main() -> None:
     parser.add_argument("--overwrite", action="store_true", help="覆盖已存在的输出文件")
     args = parser.parse_args()
 
-    handlers = {"metadata": step_metadata, "fov": step_fov}
+    handlers = {"metadata": step_metadata, "fov": step_fov, "splits": step_splits}
     if args.step not in handlers:
         sys.exit(f"步骤 {args.step!r} 尚未实现，见 docs/TASKS_A_data_eval.md")
     handlers[args.step](args)

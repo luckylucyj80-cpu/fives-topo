@@ -104,13 +104,22 @@ def make_fov(rgb: np.ndarray, erode_px: int = 5) -> np.ndarray   # bool [H,W]
 
 **措施**（`src/fivestopo/data/splits.py`）
 1. `test` = 官方测试集全部 200 张。
-2. 官方训练集 600 张按"疾病 × q_sum"分层，每层抽 10%（按最大余数法凑满 60 张），随机种子 2024 → `val`；其余 540 张 → `train`。
-3. 不用 sklearn，用 numpy 的 `default_rng(2024)` 实现。
+2. 官方训练集 600 张按"疾病 × q_sum"分层，每层抽 10%（按最大余数法凑满 60 张），随机种子 2024 → `val`；其余 540 张 → `train`。实现时分两级：先按疾病分名额（各 15 张），再在每类疾病内按 q_sum 分配，保证每类疾病正好 15 张。
+3. 不用 sklearn，用 numpy 的 `default_rng(2024)` 实现。输出按 image_id 排序，与 metadata 的行顺序无关。
 
 **验收**
 - 三个集合不重叠、合计 800。
 - 输出各集合的"疾病 × q_sum"分布到 `results/qc/split_distribution.csv`（提交）。
 - **三人各自运行后，三个 csv 的 md5 完全一致**（检查点 J1 的一部分）。
+
+**实际结果（2026-11-03）**：train 540、val 60（每类疾病 15）、test 200，重跑结果逐字节相同。比对用 md5：
+
+| 文件 | md5 |
+|---|---|
+| `metadata.csv` | `c272385c419d771d8346ea94a2bab3aa` |
+| `splits/train.csv` | `e67c3a30170383337681c604c7f60af8` |
+| `splits/val.csv` | `30177478798ad2dde44d4e4c034cc28a` |
+| `splits/test.csv` | `3e3be3e46e991de781541cc3c2a27cfc` |
 
 ```text
 给 AI 的提示：
