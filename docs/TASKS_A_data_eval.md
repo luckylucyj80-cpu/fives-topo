@@ -184,6 +184,16 @@ def resize_mask(mask: np.ndarray, size: int) -> np.ndarray                 # flo
 - 单元测试：`normalize` 后 FOV 内均值约 0、标准差约 1，FOV 外全 0。
 - 在 J1 时，B 用 `load_sample("train_001_A", "r1024")` 读出三个数组并画出来，确认无误。
 
+**实际结果（2026-11-03）**：9 个单元测试通过。真实数据上 r2048 / r1024 / r512 单张读取约 0.09 / 0.03 / 0.01 秒，FOV 内均值 0、标准差 1。标注、FOV 与图像叠加检查对齐（含最暗的 train_416_G）。缓存以数据目录为键，切换 `FIVESTOPO_DATA` 后会自动读新目录；数据重新生成后调用 `sample.clear_cache()`。
+
+**J1 组员自查（一条命令）**：按顺序运行 `--step metadata`、`fov`、`splits`、`preprocess`，再运行
+
+```bash
+python scripts/a_prepare_data.py --step check
+```
+
+它会核对 metadata 和三个划分文件的 md5 是否与孙炳杰的一致、三种分辨率的 7200 个文件是否齐全且尺寸正确，并用 `load_sample` 实际读取一次。最后显示"全部通过"即可。
+
 ```text
 给 AI 的提示：
 读 SPEC 第 3.6 节。严格按签名实现 src/fivestopo/data/sample.py，写 tests/test_data_sample.py

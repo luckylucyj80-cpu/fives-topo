@@ -21,7 +21,14 @@ from fivestopo.data import preprocess as pp
 from fivestopo.data import splits as splits_mod
 from fivestopo.eval import topology as topo
 
-STEPS = ("metadata", "fov", "splits", "preprocess", "gt")
+STEPS = ("metadata", "fov", "splits", "preprocess", "gt", "check")
+# 2026-11-03 孙炳杰本地生成的结果；组员重新生成后应完全一致（检查点 J1）
+EXPECTED_MD5 = {
+    "metadata.csv": "c272385c419d771d8346ea94a2bab3aa",
+    "splits/train.csv": "e67c3a30170383337681c604c7f60af8",
+    "splits/val.csv": "30177478798ad2dde44d4e4c034cc28a",
+    "splits/test.csv": "3e3be3e46e991de781541cc3c2a27cfc",
+}
 GT_OUTSIDE_LIMIT = 0.005  # GT 血管落在 FOV 外的比例上限（0.5%）
 
 
@@ -220,6 +227,56 @@ def step_preprocess(args: argparse.Namespace) -> None:
     print(topo_df.pivot_table(index="disease", columns="res", values="b0", aggfunc="median")[list(pp.SIZES)].to_string())
 
 
+def step_check(args: argparse.Namespace) -> None:
+    """J1 验收：核对 metadata 和划分文件的 md5、三种分辨率的文件是否齐全且尺寸正确、load_sample 能否读取"""
+    import hashlib
+    import time
+
+    from fivestopo.data import sample
+
+    processed = paths.processed_dir()
+    ok = True
+    print("1) 文件 md5（与孙炳杰生成的结果比对）")
+    for rel, expected in EXPECTED_MD5.items():
+        path = processed / rel
+        if not path.exists():
+            print(f"   [缺失] {rel}")
+            ok = False
+            continue
+        md5 = hashlib.md5(path.read_bytes()).hexdigest()
+        same = md5 == expected
+        ok &= same
+        print(f"   [{'一致' if same else '不一致'}] {rel}  {md5}")
+
+    print("2) 处理后的图像文件")
+    ids = pd.read_csv(processed / "metadata.csv")["image_id"].tolist()
+    for res, size in pp.SIZES.items():
+        for sub in ("images", "labels", "fov"):
+            d = processed / res / sub
+            missing = [i for i in ids if not (d / f"{i}.png").exists()]
+            wrong = [i for i in ids if (d / f"{i}.png").exists()
+                     and metadata.png_size(d / f"{i}.png") != (size, size)]
+            good = not missing and not wrong
+            ok &= good
+            note = "" if good else f"  缺 {len(missing)} 个，尺寸不对 {len(wrong)} 个"
+            print(f"   [{'通过' if good else '失败'}] {res}/{sub}: {len(ids) - len(missing)} 个{note}")
+
+    print("3) load_sample 读取测试（train 第一张）")
+    first = sample.list_ids("train")[0]
+    for res in sample.RESOLUTIONS:
+        t0 = time.perf_counter()
+        s = sample.load_sample(first, res)
+        dt = time.perf_counter() - t0
+        img = s["image"][s["fov"]]
+        print(f"   {first} {res}: image {s['image'].shape} {s['image'].dtype}，FOV 内均值 {img.mean():+.3f}、"
+              f"标准差 {img.std():.3f}；血管像素 {int(s['label'].sum())}；用时 {dt:.2f} 秒")
+
+    print()
+    print("全部通过" if ok else "有问题，请对照上面的 [不一致] / [缺失] / [失败] 检查")
+    if not ok:
+        sys.exit(1)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="成员 A 的数据准备步骤")
     parser.add_argument("--step", required=True, choices=STEPS, help="要执行的步骤")
@@ -230,7 +287,7 @@ def main() -> None:
     args = parser.parse_args()
 
     handlers = {"metadata": step_metadata, "fov": step_fov, "splits": step_splits,
-                "preprocess": step_preprocess}
+                "preprocess": step_preprocess, "check": step_check}
     if args.step not in handlers:
         sys.exit(f"步骤 {args.step!r} 尚未实现，见 docs/TASKS_A_data_eval.md")
     handlers[args.step](args)

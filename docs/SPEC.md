@@ -422,7 +422,7 @@ ep_pred, ep_gt, ep_diff, thin_sens, rec_bin1, rec_bin2, rec_bin3, rec_bin4, rec_
 | 检查点 | 内容 | 通过标准 | 负责 |
 |---|---|---|---|
 | **J0** 仓库就绪 | 目录、`common/`、`requirements.txt`、`pytest` 能跑 | 三人都能 clone、装环境、`pytest -q` 通过 | B |
-| **J1** 数据就绪 | `metadata.csv`、splits、r2048/r1024/r512、`thresholds.json`、`load_sample` | B 能用 `load_sample` 读出任意一张图；三人本地生成的 metadata 和 splits 完全一致（比较 md5） | A |
+| **J1** 数据就绪 | `metadata.csv`、splits、r2048/r1024/r512、`thresholds.json`、`load_sample` | B 能用 `load_sample` 读出任意一张图；三人本地生成的 metadata 和 splits 完全一致（`python scripts/a_prepare_data.py --step check` 显示"全部通过"） | A |
 | **J2** 假预测打通 | A 用 `fake_runs.py` 生成 2–3 个假 run；A 的评估和汇总在假 run 上跑通；C 的统计和血管参数脚本在假 run 上跑通 | `all_metrics.csv --include-fake` 生成；C 产出一份假数据统计表 | A、C |
 | **J3** 第一个真 run | B 的 U-Net + Dice 试跑完成，按 4.3 写出预测 | A 的评估脚本对它直接跑通，不改任何代码 | B、A |
 | **J4** 主实验完成 | 12 个主 run + 扫描 + 分辨率对照 + 基线 | `all_metrics.csv` 包含全部 run；C 的统计全部重跑 | 全员 |
