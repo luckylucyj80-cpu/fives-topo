@@ -106,8 +106,8 @@ FR-UNet 先去 https://github.com/lseventeen/FR-UNet 读模型源码，复制时
 **目标**：`train/dataset.py` 中的 `PatchDataset` 和 `WholeImageDataset`。
 
 **措施**
-1. 数据全部通过 A 的 `list_ids`、`load_sample` 读取，不直接读文件。
-2. 启动时把训练集图像以 `uint8` 读入内存（r2048 约 2.2 GB，可接受），归一化在取样时做。如果直接用 `load_sample` 太慢，可以缓存它返回的数组。
+1. 数据全部通过 A 的 `list_ids`、`load_raw`（训练集）和 `load_sample`（验证集）读取，不直接读文件。
+2. 启动时用 `load_raw` 把训练集图像以 `uint8` 读入内存（r2048 约 2.2 GB，可接受）。取样时先在 uint8 上做亮度、对比度、gamma 增广，再用 `fivestopo.data.sample.normalize(img, fov)` 归一化（FOV 内 z-score）。
 3. `PatchDataset(split, res, patch=512, samples_per_epoch=2000, augment=True, seed=...)`：
    - 每次在 FOV 内随机选一个中心点，裁出 patch（贴边时把窗口平移回图内，不做填充）。
    - 返回 `{"image": [1,P,P], "label": [1,P,P], "fov": [1,P,P]}`，都是 float32。
@@ -121,7 +121,7 @@ FR-UNet 先去 https://github.com/lseventeen/FR-UNet 读模型源码，复制时
 ```text
 给 AI 的提示：
 读 SPEC 第 3.5、3.6 节和 TASKS_B 的 B4。实现 src/fivestopo/train/dataset.py。
-数据只能通过 fivestopo.data.sample 的 list_ids/load_sample 获取。增广按任务书列出的种类和范围，不得加入弹性形变。
+数据只能通过 fivestopo.data.sample 的 list_ids/load_raw/load_sample 获取；增广在 uint8 上做，最后调用 normalize。增广按任务书列出的种类和范围，不得加入弹性形变。
 ```
 
 ---

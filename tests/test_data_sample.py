@@ -80,6 +80,18 @@ def test_load_sample_keys_types(fake_data):
     json.dumps(s["meta"])  # meta 必须能直接 json 序列化
 
 
+def test_load_raw_is_uint8_and_matches_load_sample(fake_data):
+    raw = sample.load_raw("train_001_A", "r512")
+    assert set(raw) == {"image", "label", "fov", "meta"}
+    assert raw["image"].dtype == np.uint8 and raw["image"].shape == (16, 16)
+    assert raw["label"].dtype == bool and raw["fov"].dtype == bool
+    s = sample.load_sample("train_001_A", "r512")
+    assert np.array_equal(sample.normalize(raw["image"], raw["fov"]), s["image"])
+    assert np.array_equal(raw["label"], s["label"]) and raw["meta"] == s["meta"]
+    with pytest.raises(ValueError):
+        sample.load_raw("train_001_A", "r256")
+
+
 def test_load_sample_bad_res(fake_data):
     with pytest.raises(ValueError):
         sample.load_sample("train_001_A", "r256")

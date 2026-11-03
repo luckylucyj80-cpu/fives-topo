@@ -43,15 +43,33 @@ def load_sample(image_id: str, res: str) -> dict:
                "fov":   bool [H,W],
                "meta":  dict（metadata.csv 中该行）}
     """
+    raw = load_raw(image_id, res)
+    raw["image"] = normalize(raw["image"], raw["fov"])
+    return raw
+
+
+def load_raw(image_id: str, res: str) -> dict:
+    """
+    读取一张处理后的图像，图像保持 uint8 不归一化（供训练时先做亮度、对比度、gamma 增广，
+    再调用 normalize；2026-11-03 应 B 的要求新增）
+
+    Args:
+        image_id: 如 "train_001_A"
+        res: "r2048" / "r1024" / "r512"
+
+    Returns:
+        dict: {"image": uint8 [H,W]（绿通道 + CLAHE，FOV 外为 0）,
+               "label": bool [H,W]（已与 FOV 求交）,
+               "fov":   bool [H,W],
+               "meta":  dict（metadata.csv 中该行）}
+    """
     _check_res(res)
     base = paths.processed_dir(res)
     name = f"{image_id}.png"
-    fov = io.read_mask(base / "fov" / name)
-    img = io.read_gray(base / "images" / name)
     return {
-        "image": normalize(img, fov),
+        "image": io.read_gray(base / "images" / name),
         "label": io.read_mask(base / "labels" / name),
-        "fov": fov,
+        "fov": io.read_mask(base / "fov" / name),
         "meta": get_meta(image_id),
     }
 

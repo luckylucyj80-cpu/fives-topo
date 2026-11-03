@@ -225,6 +225,10 @@ def load_sample(image_id: str, res: str) -> dict
     #       "fov":   bool [H,W],
     #       "meta":  dict（metadata.csv 中该行）}
 
+def load_raw(image_id: str, res: str) -> dict
+    # 与 load_sample 相同，但 "image" 是未归一化的 uint8 [H,W]；
+    # 训练时先在 uint8 上做亮度、对比度、gamma 增广，再调用 normalize
+
 def load_label_2048(image_id: str) -> tuple[np.ndarray, np.ndarray]
     # 返回 (label bool, fov bool)，2048×2048；评估专用
 
@@ -405,7 +409,7 @@ ep_pred, ep_gt, ep_diff, thin_sens, rec_bin1, rec_bin2, rec_bin3, rec_bin4, rec_
 
 | 调用方 | 被调用 | 接口 |
 |---|---|---|
-| B 训练 / 推理 | A | `list_ids`、`load_sample`、`thresholds.json` |
+| B 训练 / 推理 | A | `list_ids`、`load_sample`、`load_raw`、`normalize`、`thresholds.json` |
 | A 评估 | B | run 目录格式（4.3），不直接调用 B 的代码 |
 | A 外部验证 | B | `build_model`、`predict_image` |
 | C 基线 | A | `list_ids`、`load_sample`、`load_label_2048`；输出按 4.3 写 run 目录 |
@@ -449,3 +453,4 @@ ep_pred, ep_gt, ep_diff, thin_sens, rec_bin1, rec_bin2, rec_bin3, rec_bin4, rec_
 | 2026-11-02 | 分辨率对照改由 A 负责；A 可在 `configs/runs/` 新增自己负责的实验配置 | 孙炳杰 | 是 |
 | 2026-11-03 | 3.5 节 FOV 改用"红通道 > 5"代替 Otsu；标注存盘前与 FOV 求交。接口和文件格式不变，只影响 A 生成的数据 | 孙炳杰 | 待 B、C 确认 |
 | 2026-11-03 | 5.1 节 b1 计算前填掉面积 < 10 像素的孔；bm_err 写明实现方式（与 b0、b1 同样的邻域约定和填孔），不再分块 | 孙炳杰 | 是 |
+| 2026-11-03 | 3.6 节新增 `load_raw`（返回未归一化的 uint8 图像），解决 B4"只用 load_sample"与"在 uint8 上增广"的冲突；现有接口不变 | 沈煜楠 | B、A 同意，待 C 确认 |
