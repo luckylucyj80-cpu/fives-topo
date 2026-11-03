@@ -186,7 +186,7 @@ def resize_mask(mask: np.ndarray, size: int) -> np.ndarray                 # flo
 
 **实际结果（2026-11-03）**：9 个单元测试通过。真实数据上 r2048 / r1024 / r512 单张读取约 0.09 / 0.03 / 0.01 秒，FOV 内均值 0、标准差 1。标注、FOV 与图像叠加检查对齐（含最暗的 train_416_G）。缓存以数据目录为键，切换 `FIVESTOPO_DATA` 后会自动读新目录；数据重新生成后调用 `sample.clear_cache()`。
 
-**J1 组员自查（一条命令）**：按顺序运行 `--step metadata`、`fov`、`splits`、`preprocess`，再运行
+**J1 组员自查（一条命令）**：按顺序运行 `--step metadata`、`fov`、`splits`、`preprocess`、`gt`（每次只能写一个 `--step`），再运行
 
 ```bash
 python scripts/a_prepare_data.py --step check
@@ -224,6 +224,36 @@ python scripts/a_prepare_data.py --step check
 半径分位数只能用 official_split == "train" 的图像。拓扑函数从 src/fivestopo/eval/topology.py 导入（A8 实现）；
 如果 A8 还没写，先在 topology.py 里实现 skeleton_radius、betti0、betti1、endpoints 四个函数和测试。
 ```
+
+**实际结果（2026-11-03，`python scripts/a_prepare_data.py --step gt`，6 进程约 2 分钟）**
+
+`thresholds.json`（md5 `5bf459d73c1a6de2ec103f5fa3da4367`，已加入 `--step check`）：
+
+| 字段 | r2048 | r1024 | r512 |
+|---|---|---|---|
+| 半径分位数 | p10 2.83、p33 4.24、p50 5.83、p95 12.73、p99 16.49 | | |
+| `thin_radius_px` | 4.24 | 2.12 | 1.06 |
+| `skel_iter_k` | 13 | 7 | 4 |
+| `radius_bins_px_r2048` | [0, 3, 4, 6, 12.5, 1000]，训练集骨架像素占比 14.9% / 13.7% / 24.3% / 41.4% / 5.7% | | |
+
+- FIVES 的标注比 SPEC 里的示例数字粗很多：骨架半径中位数约 6 像素（血管宽约 11 像素）。`skel_iter_k` 需大于最粗血管的半径，所以比默认的 10 大。
+- 半径分档约定为**左开右闭**（`bins[i] < r <= bins[i+1]`），与 `thin_sens` 的 `R <= thin_radius_px` 一致；A8 用 `gt_analysis.radius_bin_index` 计算 `rec_bin1…5`。
+- 骨架缓存 `data/processed/gt_cache/` 共 800 个 npz，约 99 MB（键 `skel`、`radius`）。
+
+`gt_topology.csv` 按疾病的中位数（800 张）：
+
+| 疾病 | 连通域 b0 | 环 b1 | 端点 ep | 小碎片 | 血管像素 |
+|---|---|---|---|---|---|
+| AMD | 3 | 31 | 98.5 | 0 | 316 810 |
+| DR | 4 | 32 | 106 | 0 | 304 410 |
+| 青光眼 | 4 | 38 | 111 | 0 | 292 066 |
+| 正常 | 5 | 36 | 130.5 | 0 | 373 567 |
+
+- **GT 本身是断开的**：b0 中位数 4，只有 82 张是一整块；最多的 train_277_D 有 41 块。但小于 50 像素的碎片几乎没有（800 张里共 51 个，分布在 41 张图上），断开的多是较大的血管段，不是零星噪点。
+- **两张图的 GT 完全为空**：`train_447_G`、`train_448_G`。原始标注文件就是全黑，原图极暗（质量三项都是 0），都在 train 划分里。训练时应排除，需三人商量（见下）。
+- **GT 中的"环"大多是标注里的小针孔**：抽查 40 张，37% 的环面积小于 5 像素，中位面积 494 像素。b1 会被这些针孔抬高；A8 计算 b1_err 时 GT 和预测用同一定义，影响相互抵消一部分，但写报告时要说明。
+
+**待三人确认**：`train_447_G`、`train_448_G` 是否从训练中排除。建议排除，做法是 B 的训练数据集跳过血管像素为 0 的图（不改 splits，md5 不变）。
 
 ---
 

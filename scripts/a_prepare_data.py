@@ -7,6 +7,7 @@
 步骤会随任务推进逐个加入：metadata（A1）、fov（A2）、splits（A3）、preprocess（A4）、gt（A6）。
 """
 import argparse
+import json
 import sys
 from concurrent.futures import ProcessPoolExecutor
 
@@ -16,6 +17,7 @@ from tqdm import tqdm
 
 from fivestopo.common import io, paths
 from fivestopo.data import fov as fov_mod
+from fivestopo.data import gt_analysis as gta
 from fivestopo.data import metadata
 from fivestopo.data import preprocess as pp
 from fivestopo.data import splits as splits_mod
@@ -28,6 +30,7 @@ EXPECTED_MD5 = {
     "splits/train.csv": "e67c3a30170383337681c604c7f60af8",
     "splits/val.csv": "30177478798ad2dde44d4e4c034cc28a",
     "splits/test.csv": "3e3be3e46e991de781541cc3c2a27cfc",
+    "thresholds.json": "5bf459d73c1a6de2ec103f5fa3da4367",
 }
 GT_OUTSIDE_LIMIT = 0.005  # GT 血管落在 FOV 外的比例上限（0.5%）
 
@@ -227,6 +230,109 @@ def step_preprocess(args: argparse.Namespace) -> None:
     print(topo_df.pivot_table(index="disease", columns="res", values="b0", aggfunc="median")[list(pp.SIZES)].to_string())
 
 
+def _gt_job(job: tuple) -> dict:
+    """单张图：GT 拓扑统计、骨架半径的取值–个数表，并写 gt_cache（供多进程调用）"""
+    image_id, overwrite = job
+    base = paths.processed_dir("r2048")
+    name = f"{image_id}.png"
+    res = gta.analyze_gt(io.read_mask(base / "labels" / name), io.read_mask(base / "fov" / name))
+    if overwrite or not gta.gt_cache_path(image_id).exists():
+        gta.save_gt_cache(image_id, res["skel"], res["radius"])
+    return {"image_id": image_id, **res["stats"],
+            "radius_values": res["radius_values"], "radius_counts": res["radius_counts"]}
+
+
+def _plot_radius_hist(results: list[dict], meta: pd.DataFrame, th: dict, out_path) -> None:
+    """图 S1：官方训练集 GT 骨架半径分布，按疾病分色，标出细血管阈值和 k"""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    # 固定顺序的分类色（dataviz 参考色板第 1–4 槽，已验证色盲可分）
+    colors = {"N": "#2a78d6", "D": "#eb6834", "G": "#1baf7a", "A": "#eda100"}
+    names = {"N": "Normal", "D": "DR", "G": "Glaucoma", "A": "AMD"}
+    disease = dict(zip(meta["image_id"], meta["disease"]))
+    train = set(meta.loc[meta["official_split"] == "train", "image_id"])
+    # 距离变换的取值是整数的平方根（1、1.41、2、2.24…），按 1 像素宽分档，避免锯齿
+    edges = np.arange(0.5, 20.6, 1.0)
+    centers = (edges[:-1] + edges[1:]) / 2
+
+    fig, ax = plt.subplots(figsize=(7.5, 4), dpi=150)
+    for d in ("N", "D", "G", "A"):
+        v, c = gta.merge_counts((r["radius_values"], r["radius_counts"]) for r in results
+                                if r["image_id"] in train and disease[r["image_id"]] == d)
+        hist, _ = np.histogram(v, bins=edges, weights=c)
+        ax.plot(centers, hist / c.sum() * 100, color=colors[d], linewidth=2, label=names[d])
+    p33, p95 = th["radius_percentiles_r2048"]["p33"], th["radius_percentiles_r2048"]["p95"]
+    top = ax.get_ylim()[1]
+    for x, text in ((p33, f"thin vessel: r ≤ {p33:.2f} px (p33)"),
+                    (p95, f"k = {th['skel_iter_k']['r2048']} (p95 = {p95:.2f} px)")):
+        ax.axvline(x, color="#6b6a64", linewidth=1, linestyle="--")
+        ax.text(x + 0.2, top * 0.97, text, color="#3d3d3a", fontsize=8, va="top")
+    ax.set_xlim(0, 20.5)
+    ax.set_xlabel("Vessel radius on GT skeleton (px, 2048×2048)")
+    ax.set_ylabel("Share of skeleton pixels (%)")
+    ax.set_title("GT vessel radius, official training set (n = 600)", fontsize=11, loc="left")
+    ax.grid(axis="y", color="#e5e4df", linewidth=0.8)
+    ax.set_axisbelow(True)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    ax.legend(frameon=False, loc="center right")
+    fig.tight_layout()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path)
+    plt.close(fig)
+
+
+def step_gt(args: argparse.Namespace) -> None:
+    """A6：data/processed/thresholds.json、results/metrics/gt_topology.csv、图 S1、gt_cache"""
+    meta = pd.read_csv(metadata.metadata_path())
+    label_dir = paths.processed_dir("r2048") / "labels"
+    missing = [i for i in meta["image_id"] if not (label_dir / f"{i}.png").exists()]
+    if missing:
+        sys.exit(f"缺少 {len(missing)} 张 r2048 标注，请先运行 --step preprocess")
+
+    jobs = [(i, args.overwrite) for i in meta["image_id"]]
+    with ProcessPoolExecutor(max_workers=args.workers) as pool:
+        results = list(tqdm(pool.map(_gt_job, jobs, chunksize=2), total=len(jobs), desc="GT 分析"))
+
+    # 阈值只用官方训练集（AGENTS 规则 2：测试集不参与任何选择）
+    train = set(meta.loc[meta["official_split"] == "train", "image_id"])
+    values, counts = gta.merge_counts((r["radius_values"], r["radius_counts"])
+                                      for r in results if r["image_id"] in train)
+    th = gta.make_thresholds(values, counts, computed_on="train")
+    io.write_json(gta.thresholds_path(), th)
+
+    stats = pd.DataFrame([{k: v for k, v in r.items() if not k.startswith("radius_")} for r in results])
+    df = meta[["image_id", "official_split", "disease", "q_sum"]].rename(columns={"official_split": "split"})
+    df = df.merge(stats, on="image_id")[gta.GT_TOPOLOGY_COLUMNS]
+    out_csv = gta.gt_topology_path()
+    out_csv.parent.mkdir(parents=True, exist_ok=True)
+    df.to_csv(out_csv, index=False, encoding="utf-8", lineterminator="\n", float_format="%.4f")
+
+    fig_path = paths.results_root() / "figures" / "figS1_radius_hist.png"
+    _plot_radius_hist(results, meta, th, fig_path)
+
+    print(f"阈值文件: {gta.thresholds_path()}")
+    print(f"GT 拓扑: {out_csv}（{len(df)} 行）")
+    print(f"图 S1: {fig_path}")
+    print(f"骨架缓存: {gta.gt_cache_path('x').parent}")
+    print()
+    print(json.dumps(th, indent=2, ensure_ascii=False))
+    print()
+    bin_idx = gta.radius_bin_index(values, th["radius_bins_px_r2048"])
+    per_bin = np.bincount(bin_idx, weights=counts, minlength=5)
+    print("训练集骨架像素在 5 档中的占比：" + "，".join(f"bin{i + 1} {p:.1%}" for i, p in enumerate(per_bin / counts.sum())))
+    print()
+    print("按疾病的中位数（全部 800 张；b0=连通域数，b1=环数，ep=端点数，n_small_frag=小于 50 像素的碎片数）：")
+    cols = ["b0_gt", "b1_gt", "ep_gt", "n_small_frag", "vessel_px", "r_p50", "r_p95"]
+    print(df.groupby("disease")[cols].median().to_string())
+    empty = df.loc[df["vessel_px"] == 0, "image_id"].tolist()
+    if empty:
+        print()
+        print(f"注意：{len(empty)} 张图的 GT 完全为空（原始标注文件就是全黑）：{', '.join(empty)}")
+
+
 def step_check(args: argparse.Namespace) -> None:
     """J1 验收：核对 metadata 和划分文件的 md5、三种分辨率的文件是否齐全且尺寸正确、load_sample 能否读取"""
     import hashlib
@@ -287,7 +393,7 @@ def main() -> None:
     args = parser.parse_args()
 
     handlers = {"metadata": step_metadata, "fov": step_fov, "splits": step_splits,
-                "preprocess": step_preprocess, "check": step_check}
+                "preprocess": step_preprocess, "gt": step_gt, "check": step_check}
     if args.step not in handlers:
         sys.exit(f"步骤 {args.step!r} 尚未实现，见 docs/TASKS_A_data_eval.md")
     handlers[args.step](args)
