@@ -279,6 +279,24 @@ python scripts/a_prepare_data.py --step check
 这些 run 只用于联调，is_fake 必须为 true。
 ```
 
+**实际结果（2026-11-03，`python scripts/a_make_fake_runs.py --workers 6`，约 2 分钟）**
+- 13 个假 run（12 个 + `fake_perfect`），每个含 val 60 张、test 200 张概率图，共 3380 张；全部通过 `validate_run_dir`。
+- `run_meta.json`：`kind="fake"`、`is_fake=true`、`res="r1024"`、`mode="patch"`，dicecl 组 `alpha=0.5`、`k=7`（thresholds.json 的 r1024 值），dice 组 `alpha=0`、`k=0`；`threshold.json` 为 `{"threshold": 0.5, "selected_on": null, "criterion": "fixed", "grid": null}`。
+- 与原计划的一处不同：断点**只取在骨架半径 ≤ 4 的位置**。A6 发现 FIVES 血管较粗（半径中位数约 6），半径 4 的圆盘落在粗血管上切不断；限制位置后每个断点都真正切断血管。
+- 随机数由 `run_id` 和 `image_id` 决定（crc32），重跑结果完全相同。
+- 抽查 40 张 test（临时脚本，A8 完成后用正式指标复核）：
+
+| run | Dice | b0 误差 | 端点差 ep_diff |
+|---|---|---|---|
+| fake_perfect | 1.0000 | 0 | 0 |
+| fake_unet_dice_s1 | 0.9925 | 58.0 | 101.7 |
+| fake_unet_dicecl_s1 | 0.9952 | 35.3 | 46.3 |
+| fake_frunet_dice_s1 | 0.9940 | 46.8 | 73.0 |
+| fake_frunet_dicecl_s1 | 0.9953 | 34.7 | 47.8 |
+
+  设计的效果能被测出来：dicecl 组的端点差约是 dice 组的一半，而 Dice 只差 0.003，恰好模拟了"Dice 看不出、拓扑指标看得出"的情形。
+- 同时实现了 A9 的一部分：`fivestopo.eval.evaluate_run.validate_run_dir` 和 `scripts/a_check_run.py --run X` / `--all`，B、C 现在就可以用它自查 run 目录。
+
 ---
 
 ## A8 指标库
