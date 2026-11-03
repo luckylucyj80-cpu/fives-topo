@@ -1,1 +1,1 @@
-image_id,official_split,disease,q_sum,area_frac,area_ok,gt_outside_frac,gt_border_px,red_mean
+image_id,official_split,disease,q_sum,area_frac,area_ok,gt_outside_frac,gt_border_px,gt_border_artifact_px,red_mean
