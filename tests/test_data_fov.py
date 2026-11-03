@@ -78,6 +78,17 @@ def test_gt_outside_fraction_ignores_border():
     assert fov_mod.gt_outside_fraction(np.zeros_like(label), fov) == 0.0
 
 
+def test_border_pixels_inside_fov_are_not_artifacts():
+    """眼底贴到图像边缘时，边框上的 GT 在 FOV 内，是真血管，不算瑕疵"""
+    label = np.zeros((20, 20), dtype=bool)
+    label[0, 2:8] = True      # 6 个像素：在 FOV 内（眼底贴边处的血管）
+    label[0, 12:18] = True    # 6 个像素：在 FOV 外（黑背景上的线）
+    fov = np.zeros((20, 20), dtype=bool)
+    fov[:, :10] = True
+    assert fov_mod.gt_border_pixels(label) == 12
+    assert fov_mod.gt_border_pixels(label, fov) == 6
+
+
 def test_overlay_gray_shape():
     rgb, _ = _disc_image()
     out = fov_mod.overlay_gray(rgb, fov_mod.make_fov(rgb), size=64)

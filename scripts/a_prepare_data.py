@@ -63,6 +63,7 @@ def _fov_job(job: tuple) -> dict:
         "area_ok": info["area_ok"],
         "gt_outside_frac": round(fov_mod.gt_outside_fraction(label, fov), 6),
         "gt_border_px": fov_mod.gt_border_pixels(label),
+        "gt_border_artifact_px": fov_mod.gt_border_pixels(label, fov),
         "red_mean": round(float(rgb[..., 0].mean()), 2),
     }
 
@@ -105,8 +106,11 @@ def step_fov(args: argparse.Namespace) -> None:
     print()
     print("面积比例 area_frac：", stats["area_frac"].describe().round(4).to_dict())
     print("GT 在 FOV 外的比例 gt_outside_frac：", stats["gt_outside_frac"].describe().round(6).to_dict())
-    border = stats[stats["gt_border_px"] > 0]
-    print(f"标注在图像边框上有瑕疵的图：{len(border)} 张（共 {int(border['gt_border_px'].sum())} 像素，已被 FOV 去掉）")
+    artifact = stats[stats["gt_border_artifact_px"] > 0]
+    edge = stats[(stats["gt_border_px"] > 0) & (stats["gt_border_artifact_px"] == 0)]
+    print(f"标注瑕疵（黑背景上沿图像边缘画线）：{len(artifact)} 张，"
+          f"共 {int(artifact['gt_border_artifact_px'].sum())} 像素，与 FOV 求交后去掉")
+    print(f"眼底贴到图像边缘、边框上是真血管：{len(edge)} 张，FOV 保留")
 
 
 def main() -> None:

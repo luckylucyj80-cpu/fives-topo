@@ -13,7 +13,8 @@ from scipy import ndimage
 RED_THRESHOLD = 5
 # FOV 面积占全图比例的合理范围，超出时在质检表中标出
 AREA_FRAC_RANGE = (0.6, 0.9)
-# 图像边框宽度：FIVES 少数标注在图像最外几行/列画了线，属于标注瑕疵
+# 图像边框宽度：FIVES 有 23 张标注在纯黑背景上沿图像边缘画了线（标注瑕疵）；
+# 另有 97 张眼底贴到图像边缘，那里的 GT 是真血管。两者都落在最外 3 行/列内
 BORDER_PX = 3
 
 
@@ -92,9 +93,25 @@ def gt_outside_fraction(label: np.ndarray, fov: np.ndarray, ignore_border: int =
     return float((label & ~fov).sum()) / total
 
 
-def gt_border_pixels(label: np.ndarray, width: int = BORDER_PX) -> int:
-    """GT 在图像边框上的像素数（标注瑕疵，会被 FOV 掩码去掉）"""
-    return int((label & border_band(label.shape, width)).sum())
+def gt_border_pixels(label: np.ndarray, fov: np.ndarray | None = None, width: int = BORDER_PX) -> int:
+    """
+    GT 在图像边框上的像素数
+
+    FIVES 中有两种情况：一是眼底贴到图像边缘，边框上是真血管（在 FOV 内）；
+    二是在纯黑背景上沿图像边缘画了线，是标注瑕疵（在 FOV 外）。
+
+    Args:
+        label: bool [H, W] 血管标注
+        fov: 给出时只计 FOV 外的部分，即标注瑕疵；None 时计边框上的全部 GT 像素
+        width: 边框宽度
+
+    Returns:
+        int: 像素数
+    """
+    on_border = label & border_band(label.shape, width)
+    if fov is not None:
+        on_border &= ~fov
+    return int(on_border.sum())
 
 
 def overlay_gray(rgb: np.ndarray, fov: np.ndarray, size: int = 512) -> np.ndarray:

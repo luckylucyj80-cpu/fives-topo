@@ -14,3 +14,4 @@ __pycache__/
 .ipynb_checkpoints/
 .venv/
 .env
+/results/qc/gt_border/
