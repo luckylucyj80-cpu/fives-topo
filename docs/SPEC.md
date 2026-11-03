@@ -346,9 +346,9 @@ def write_predictions(run_id: str, model, res: str, splits=("val", "test")) -> N
 | cldice | Tprec = \|S(P)∩G\|/\|S(P)\|，Tsens = \|S(G)∩P\|/\|S(G)\|，cldice = 2·Tprec·Tsens/(Tprec+Tsens) |
 | b0_pred, b0_gt | P、G 的 8 邻域连通域个数 |
 | b0_err | \|b0_pred − b0_gt\| |
-| b1_pred, b1_gt | 环的个数：对整张图的 ¬P（FOV 外算背景）求 4 邻域连通域个数再减 1 |
+| b1_pred, b1_gt | 环的个数：先把 P（或 G）中面积 < 10 像素的孔填上（孔 = 不与图像外部背景相连的 4 邻域背景连通域），再对整张图的 ¬P（FOV 外算背景）求 4 邻域连通域个数再减 1。填孔是因为 GT 里约一半的"环"是 1–5 像素的标注针孔（见 TASKS_A 的 A8） |
 | b1_err | \|b1_pred − b1_gt\| |
-| bm_err | Betti matching 误差（0 维 + 1 维），用 nstucki/Betti-matching；太慢时按 4×4 块计算后相加，并在 `results/metrics/README.md` 注明 |
+| bm_err | Betti matching 误差（0 维 + 1 维）：P、G 两张图中没有空间对应特征的连通域和环的总数。用 nstucki/Betti-Matching-3D 计算，输入与 b1 相同的填孔后的 P、G，前景 8 邻域、背景 4 邻域（与 b0、b1 一致）。整张 2048 图约 3–5 秒，不分块。安装和调用方式见 `results/metrics/README.md` |
 | ep_pred, ep_gt | 骨架端点数（骨架像素中 8 邻域恰有 1 个邻居的点） |
 | ep_diff | ep_pred − ep_gt（带符号；越大说明断点越多） |
 | thin_sens | 设 R = G 的欧氏距离变换，T = S(G) 中 R ≤ thin_radius_px.r2048 的像素；thin_sens = \|T∩P\| / \|T\| |
@@ -369,7 +369,7 @@ ep_pred, ep_gt, ep_diff, thin_sens, rec_bin1, rec_bin2, rec_bin3, rec_bin4, rec_
 `is_fake=true` 的 run 默认排除；`--include-fake` 时包含，用于联调。
 
 ### 5.4 GT 自身拓扑：`results/metrics/gt_topology.csv`（A 生成）
-每张图一行：`image_id, split, disease, q_sum, b0_gt, b1_gt, ep_gt, n_small_frag, vessel_px, fov_px, r_p50, r_p95`。`n_small_frag` = 面积 < 50 像素的连通域个数。
+每张图一行：`image_id, split, disease, q_sum, b0_gt, b1_gt, ep_gt, n_small_frag, vessel_px, fov_px, r_p50, r_p95`。`n_small_frag` = 面积 < 50 像素的连通域个数。`b1_gt` 与 5.1 相同，先填掉面积 < 10 像素的孔。
 
 ---
 
@@ -448,3 +448,4 @@ ep_pred, ep_gt, ep_diff, thin_sens, rec_bin1, rec_bin2, rec_bin3, rec_bin4, rec_
 | 2026-11-02 | 初版 | — | — |
 | 2026-11-02 | 分辨率对照改由 A 负责；A 可在 `configs/runs/` 新增自己负责的实验配置 | 孙炳杰 | 是 |
 | 2026-11-03 | 3.5 节 FOV 改用"红通道 > 5"代替 Otsu；标注存盘前与 FOV 求交。接口和文件格式不变，只影响 A 生成的数据 | 孙炳杰 | 待 B、C 确认 |
+| 2026-11-03 | 5.1 节 b1 计算前填掉面积 < 10 像素的孔；bm_err 写明实现方式（与 b0、b1 同样的邻域约定和填孔），不再分块 | 孙炳杰 | 是 |

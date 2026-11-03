@@ -104,7 +104,55 @@ def test_gt_cache_gives_same_result():
         assert (a[k] == b[k]) or (math.isnan(a[k]) and math.isnan(b[k]))
 
 
-def test_betti_matching_missing_library_returns_nan():
-    if topo.betti_matching_available():
-        pytest.skip("已安装 betti_matching")
+def test_betti_matching_missing_library_returns_nan(monkeypatch):
+    monkeypatch.setattr(topo, "betti_matching_available", lambda: False)
     assert math.isnan(topo.betti_matching_error(_bar(), _bar()))
+
+
+needs_bm = pytest.mark.skipif(not topo.betti_matching_available(), reason="未安装 betti_matching")
+
+
+@needs_bm
+def test_betti_matching_synthetic():
+    """与自身比较为 0；切断一处多 1 个连通域；圆环对横线多 1 个环且横线与圆环不重叠"""
+    bar = _bar()
+    broken = bar.copy()
+    broken[:, 30:34] = False
+    assert topo.betti_matching_error(bar, bar) == 0
+    assert topo.betti_matching_error(broken, bar) == 1
+    assert topo.betti_matching_error(_ring(), _ring()) == 0
+    assert topo.betti_matching_error(_ring(), bar) >= 1
+
+
+@needs_bm
+def test_betti_matching_uses_8_connectivity_and_border():
+    """对角线是一个连通域（前景 8 邻域）；碰到图像边缘的血管也正常计数"""
+    diag = np.zeros((64, 64), bool)
+    diag[np.arange(10, 40), np.arange(10, 40)] = True
+    assert topo.betti_matching_error(diag, diag) == 0
+    edge = np.zeros((64, 64), bool)
+    edge[30:35, :] = True                   # 横穿整张图
+    broken = edge.copy()
+    broken[:, 30:34] = False
+    assert topo.betti_matching_error(edge, edge) == 0
+    assert topo.betti_matching_error(broken, edge) == 1
+
+
+def test_fill_small_holes():
+    m = np.ones((40, 40), bool)
+    m[0, :] = m[-1, :] = m[:, 0] = m[:, -1] = False   # 外部背景
+    m[5, 5] = False                                    # 1 像素针孔
+    m[10:13, 10:13] = False                            # 9 像素孔
+    m[20:30, 20:30] = False                            # 100 像素的真环
+    out = topo.fill_small_holes(m)
+    assert out[5, 5] and out[11, 11] and not out[25, 25]
+    assert not out[0, 0]                               # 外部背景不填
+    assert topo.betti1(m) == 3 and topo.betti1(out) == 1
+
+
+def test_pinholes_do_not_count_as_loops():
+    bar = _bar(thick=9)
+    holed = bar.copy()
+    holed[32, 20] = holed[32, 40] = False   # GT 里的两个针孔
+    out = mt.compute_all(bar.astype(np.float32), 0.5, holed, FULL, CFG)
+    assert out["b1_gt"] == 0 and out["b1_err"] == 0

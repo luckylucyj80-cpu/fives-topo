@@ -343,7 +343,7 @@ Betti matching 单独封装，装不上时返回 nan，不能让整个评估失�
 **实际结果（2026-11-03）**
 - `metrics.py` 按 SPEC 5.1 实现全部 20 列（`METRIC_COLUMNS`），`compute_all` 新增可选参数 `with_bm=True`（不影响 SPEC 里的签名）。10 个合成测试通过，含任务书要求的四个。
 - 速度：用 `gt_cache` 时，真实 2048 图单张全部指标约 **0.17 秒**（远低于 10 秒的目标）。
-- Betti matching：本机没有装 `betti_matching`，`bm_err` 返回 nan。封装里的调用方式是占位写法，**未验证**；到服务器上第一次用之前，必须先读该库 README，并用合成图核对。
+- Betti matching：已从源码编译安装（Windows + VS2022，安装步骤见 `results/metrics/README.md`）。按库的示例 notebook 核对了调用方式，并用合成图验证：与自身比较为 0、切断一处为 1、对角线算一个连通域（前景 8 邻域，与 b0 一致）。整张 2048 图约 3–5 秒，不需要分块。
 - `rec_bin` 分档按左开右闭，与 `thin_sens` 的 `R <= thr` 一致（`gt_analysis.radius_bin_index`）。
 
 **两个定义问题（在 20 张 test 图和假 run 上测量，需三人决定是否改 SPEC 5.1）**
@@ -353,7 +353,7 @@ Betti matching 单独封装，装不上时返回 nan，不能让整个评估失�
 | 环数 b1 被 GT 里的小针孔抬高 | GT 环数中位数 35.5，填掉面积 < 10 像素的孔后为 21。假预测经过模糊，针孔被填平，于是 b1_err 中位数约 23，填孔后约 5。真模型同样不会画出这些针孔 | **改**：计算 b1 前，P 和 G 都填掉面积 < 10 像素的孔。否则 b1_err 主要反映标注针孔，而不是模型 |
 | 端点数 ep 被骨架毛刺抬高 | GT 端点中位数 113.5，剪掉短于 10 像素的末端分支后 69.5（约 39% 是毛刺）。但剪枝也会剪掉断点留下的短残端：假 run 上 dice 与 dicecl 组的 ep_diff 差距从 111 对 52.5 缩小到 96 对 62 | **暂不改**：毛刺在 P 和 G 上都有，相减后大部分抵消。等 J3 第一个真 run 出来，再看真实预测的毛刺是否明显多于 GT |
 
-目前代码完全按 SPEC 原定义计算；三人同意后，再改 SPEC 和 `topology.betti1` 的调用处。
+**决定（2026-11-03，三人同意）**：b1 采纳填孔，已改 SPEC 5.1 和代码（`topology.fill_small_holes`，阈值 `HOLE_FILL_PX = 10`），bm_err 同样先填孔；`gt_topology.csv` 已重新生成（GT 环数中位数从 31–38 降到 14–23.5）。补充证据：185 张 GT 中 33% 的"环"只有 1 像素、47% 小于 5 像素，而 36% 大于 1000 像素，两者之间很少，10 像素落在空档里。ep 暂不改，等 J3。
 
 ---
 
@@ -377,6 +377,23 @@ Betti matching 单独封装，装不上时返回 nan，不能让整个评估失�
 读 SPEC 第 4.3、5.2、5.3 节和 TASKS_A 的 A9。实现 evaluate_run.py、collect.py 和四个脚本。
 validate_run_dir 要把每个问题写成一句中文说明，方便 B、C 自查。评估支持多进程和断点续跑。
 ```
+
+**实际结果（2026-11-03，J2 的 A 部分完成）**
+- `evaluate_run.py`：`validate_run_dir`（A7 时已完成）+ `evaluate_run`。先检查 run 目录，不合格就报出全部问题、不评估；每算完一张图追加到 `<输出>.partial.csv`，中断后重跑会从断点继续。
+- `collect.py`：合并所有 status=done 的 run，列名与 SPEC 5.3 逐字一致（有单元测试核对）；默认排除假 run。
+- 脚本：`a_evaluate.py --run X [--split val] [--overwrite] [--no-bm]`、`a_evaluate.py --all`、`a_collect.py [--include-fake]`。
+- 速度：4 进程、含 Betti matching，一个 run 的 200 张测试图约 4.5 分钟。`--no-bm` 快得多。**内存**：本机 16 GB，4 进程正常；同时再跑别的重任务会报"页面文件太小"，评估时不要并行跑其他数据处理。
+- 13 个假 run 全部评估完，指标 CSV 已提交（`results/metrics/fake_*.csv`），C 不用再花 1 小时重算。`fake_perfect` 所有指标满分、误差为 0。
+- 设计的效果都能测出来（测试集 200 张的平均值）：
+
+| 组 | Dice | clDice | b0_err | b1_err | bm_err | ep_diff | thin_sens |
+|---|---|---|---|---|---|---|---|
+| unet + dice（3 种子） | 0.993 | 0.983 | 55.4 | 5.4 | 62.1 | 99.5 | 0.881 |
+| unet + dicecl | 0.996 | 0.989 | 32.3 | 4.3 | 37.8 | 45.4 | 0.920 |
+| frunet + dice | 0.994 | 0.985 | 46.2 | 5.1 | 52.5 | 78.3 | 0.897 |
+| frunet + dicecl | 0.995 | 0.988 | 34.3 | 4.4 | 39.9 | 49.7 | 0.917 |
+
+**C 做 J2 的步骤**：`git pull` → `python scripts/a_make_fake_runs.py`（约 2 分钟，生成概率图和 run_meta；需要先跑完 `a_prepare_data.py` 的五步）→ `python scripts/a_collect.py --include-fake`，得到 2600 行的 `results/all_metrics.csv`。因为假预测完全由 run_id 和 image_id 决定，重新生成的概率图与评估时一致。
 
 ---
 

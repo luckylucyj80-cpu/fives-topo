@@ -57,7 +57,7 @@ def analyze_gt(label: np.ndarray, fov: np.ndarray) -> dict:
     p50, p95 = (np.percentile(r, [50, 95]) if r.size else (math.nan, math.nan))
     stats = {
         "b0_gt": topo.betti0(label),
-        "b1_gt": topo.betti1(label),
+        "b1_gt": topo.betti1(topo.fill_small_holes(label)),  # 与 SPEC 5.1 相同，先填掉标注针孔
         "ep_gt": topo.endpoints(skel),
         "n_small_frag": small_fragments(label),
         "vessel_px": int(label.sum()),

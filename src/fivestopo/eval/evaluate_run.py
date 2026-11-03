@@ -1,15 +1,21 @@
 """
 run 目录检查与评估（任务 A9，SPEC 4.3、5.2）
-目前实现 validate_run_dir；evaluate_run 在 A9 加入
+validate_run_dir：逐条检查 run 目录；evaluate_run：逐图算指标，写 results/metrics/<run_id>.csv
 """
 import json
 import struct
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import yaml
+from tqdm import tqdm
 
 from fivestopo.common import io, paths
+from fivestopo.data import gt_analysis as gta
 from fivestopo.data import sample
+from fivestopo.eval import metrics
 
 PRED_SIZE = 2048
 META_KEYS = ("run_id", "kind", "model", "loss", "alpha", "k", "res", "mode", "seed", "is_fake",
@@ -185,3 +191,85 @@ def _check_predictions(d, split: str, sub: str, problems: list[str]) -> None:
             problems.append(f"{sub}/{i}.png 在 FOV 外有非 0 概率（FOV 外应置 0）")
         if not np.any(prob > 0):
             problems.append(f"{sub}/{i}.png 整张为 0，请确认推理是否正常")
+
+
+EVAL_COLUMNS = ["image_id", "split", "threshold"] + metrics.METRIC_COLUMNS
+
+
+def metrics_path(run_id: str, split: str = "test") -> Path:
+    """results/metrics/<run_id>.csv（test）或 <run_id>__val.csv（val），SPEC 5.2"""
+    if split not in PRED_DIRS:
+        raise ValueError(f"split 必须是 {tuple(PRED_DIRS)} 之一，实际为 {split!r}")
+    suffix = "" if split == "test" else "__val"
+    return paths.results_root() / "metrics" / f"{run_id}{suffix}.csv"
+
+
+def _eval_image(job: tuple) -> dict:
+    """单张图的全部指标（供多进程调用）"""
+    run_id, split, image_id, threshold, cfg, with_bm = job
+    gt, fov = sample.load_label_2048(image_id)
+    prob = io.read_prob(paths.run_dir(run_id) / PRED_DIRS[split] / f"{image_id}.png")
+    cache = gta.load_gt_cache(image_id) if gta.gt_cache_path(image_id).exists() else None
+    m = metrics.compute_all(prob, threshold, gt, fov, cfg, gt_cache=cache, with_bm=with_bm)
+    return {"image_id": image_id, "split": split, "threshold": threshold, **m}
+
+
+def evaluate_run(run_id: str, split: str = "test", workers: int = 4, overwrite: bool = False,
+                 with_bm: bool = True, progress: bool = True) -> Path:
+    """
+    评估一个 run：读 threshold.json，逐图 compute_all，写 SPEC 5.2 的指标 CSV
+
+    支持断点续跑：每算完一张就追加到 <输出>.partial.csv，中断后重跑会跳过已算的图；
+    全部算完后按 splits/<split>.csv 的顺序写出正式文件并删除 partial。
+
+    Args:
+        run_id: run 标识
+        split: "test"（最终评估）或 "val"（调参用）
+        workers: 进程数
+        overwrite: 已有正式文件时是否重算
+        with_bm: 是否计算 Betti matching 误差（每张约 3–5 秒）
+        progress: 是否显示进度条
+
+    Returns:
+        Path: 指标 CSV 路径
+
+    Raises:
+        ValueError: run 目录不合格（问题列表写在异常信息里）
+    """
+    out = metrics_path(run_id, split)
+    if out.exists() and not overwrite:
+        return out
+    problems = validate_run_dir(run_id)
+    if problems:
+        raise ValueError(f"{run_id} 不合格，先修好再评估：\n  - " + "\n  - ".join(problems))
+
+    threshold = float(io.read_json(paths.run_dir(run_id) / "threshold.json")["threshold"])
+    cfg = io.read_json(gta.thresholds_path())
+    partial = out.with_name(out.stem + ".partial.csv")
+    if overwrite and partial.exists():
+        partial.unlink()
+    done = set(pd.read_csv(partial)["image_id"]) if partial.exists() else set()
+    todo = [i for i in sample.list_ids(split) if i not in done]
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if todo:
+        jobs = [(run_id, split, i, threshold, cfg, with_bm) for i in todo]
+        with ProcessPoolExecutor(max_workers=workers) as pool, \
+                open(partial, "a", encoding="utf-8", newline="") as f:
+            write_header = f.tell() == 0
+            futures = [pool.submit(_eval_image, j) for j in jobs]
+            for fut in tqdm(as_completed(futures), total=len(futures), desc=f"{run_id} {split}",
+                            disable=not progress):
+                pd.DataFrame([fut.result()])[EVAL_COLUMNS].to_csv(
+                    f, header=write_header, index=False, lineterminator="\n")
+                write_header = False
+                f.flush()
+
+    df = pd.read_csv(partial).drop_duplicates("image_id")
+    expected = sample.list_ids(split)
+    if set(df["image_id"]) != set(expected):
+        raise RuntimeError(f"{partial} 中的图像与 {split} 集合不一致，请删除该文件后重跑")
+    df = df.set_index("image_id").loc[expected].reset_index()[EVAL_COLUMNS]
+    df.to_csv(out, index=False, encoding="utf-8", lineterminator="\n", float_format="%.6g")
+    partial.unlink()
+    return out

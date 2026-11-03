@@ -128,7 +128,9 @@ def compute_all(prob: np.ndarray, threshold: float, gt: np.ndarray, fov: np.ndar
     skel_p = topo.skeleton(p)
 
     b0_pred, b0_gt = topo.betti0(p), topo.betti0(g)
-    b1_pred, b1_gt = topo.betti1(p), topo.betti1(g)
+    # b1 和 bm_err 先填掉面积 < 10 像素的孔（SPEC 5.1：GT 里约一半的"环"是标注针孔）
+    p_filled, g_filled = topo.fill_small_holes(p), topo.fill_small_holes(g)
+    b1_pred, b1_gt = topo.betti1(p_filled), topo.betti1(g_filled)
     ep_pred, ep_gt = topo.endpoints(skel_p), topo.endpoints(skel_g)
     rec = recall_by_radius(p, skel_g, radius_g, thresholds_cfg["radius_bins_px_r2048"])
     out = {
@@ -138,7 +140,7 @@ def compute_all(prob: np.ndarray, threshold: float, gt: np.ndarray, fov: np.ndar
         "cldice": cldice(p, g, skel_p, skel_g),
         "b0_pred": b0_pred, "b0_gt": b0_gt, "b0_err": abs(b0_pred - b0_gt),
         "b1_pred": b1_pred, "b1_gt": b1_gt, "b1_err": abs(b1_pred - b1_gt),
-        "bm_err": topo.betti_matching_error(p, g) if with_bm else math.nan,
+        "bm_err": topo.betti_matching_error(p_filled, g_filled) if with_bm else math.nan,
         "ep_pred": ep_pred, "ep_gt": ep_gt, "ep_diff": ep_pred - ep_gt,
         "thin_sens": thin_sensitivity(p, skel_g, radius_g, thresholds_cfg["thin_radius_px"]["r2048"]),
     }
