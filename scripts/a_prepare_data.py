@@ -17,7 +17,9 @@ from tqdm import tqdm
 from fivestopo.common import io, paths
 from fivestopo.data import fov as fov_mod
 from fivestopo.data import metadata
+from fivestopo.data import preprocess as pp
 from fivestopo.data import splits as splits_mod
+from fivestopo.eval import topology as topo
 
 STEPS = ("metadata", "fov", "splits", "preprocess", "gt")
 GT_OUTSIDE_LIMIT = 0.005  # GT 血管落在 FOV 外的比例上限（0.5%）
@@ -142,6 +144,82 @@ def step_splits(args: argparse.Namespace) -> None:
     print(table.to_string(index=False))
 
 
+def _preprocess_job(job: tuple) -> list[dict]:
+    """单张图：生成三种分辨率的 images / labels / fov，并统计各分辨率下 GT 的拓扑（供多进程调用）"""
+    image_id, raw_image, raw_label, overwrite = job
+    root = paths.data_root()
+    name = f"{image_id}.png"
+    dirs = {res: paths.processed_dir(res) for res in pp.SIZES}
+    fov = io.read_mask(dirs["r2048"] / "fov" / name)
+    targets = [dirs[res] / sub / name for res in pp.SIZES for sub in ("images", "labels", "fov")]
+
+    raw_label_mask = io.read_mask(root / raw_label)
+    removed = int((raw_label_mask & ~fov).sum())
+    if overwrite or not all(t.exists() for t in targets):
+        img = pp.preprocess_image(io.read_rgb(root / raw_image), fov)
+        label = pp.clean_label(raw_label_mask, fov)
+        labels = {}
+        for res, size in pp.SIZES.items():
+            labels[res] = pp.resize_mask(label, size)
+            io.write_gray(dirs[res] / "images" / name, pp.resize_image(img, size))
+            io.write_mask(dirs[res] / "labels" / name, labels[res])
+            if res != "r2048":
+                io.write_mask(dirs[res] / "fov" / name, pp.resize_mask(fov, size))
+    else:
+        labels = {res: io.read_mask(dirs[res] / "labels" / name) for res in pp.SIZES}
+
+    rows = []
+    for res, lab in labels.items():
+        rows.append({
+            "image_id": image_id, "res": res,
+            "b0": topo.betti0(lab), "ep": topo.endpoints(topo.skeleton(lab)),
+            "vessel_px": int(lab.sum()),
+            "removed_outside_fov_px": removed if res == "r2048" else 0,
+        })
+    return rows
+
+
+def step_preprocess(args: argparse.Namespace) -> None:
+    """A4：生成 data/processed/{r2048,r1024,r512}/{images,labels,fov}/ 和 results/qc/downsample_topology.csv"""
+    meta = pd.read_csv(metadata.metadata_path())
+    fov_dir = paths.processed_dir("r2048") / "fov"
+    missing = [i for i in meta["image_id"] if not (fov_dir / f"{i}.png").exists()]
+    if missing:
+        sys.exit(f"缺少 {len(missing)} 张 FOV 掩码，请先运行 --step fov")
+
+    jobs = [(r.image_id, r.raw_image, r.raw_label, args.overwrite) for r in meta.itertuples()]
+    with ProcessPoolExecutor(max_workers=args.workers) as pool:
+        results = list(tqdm(pool.map(_preprocess_job, jobs, chunksize=2), total=len(jobs), desc="预处理"))
+    topo_df = pd.DataFrame([row for rows in results for row in rows])
+    topo_df = meta[["image_id", "official_split", "disease", "q_sum"]].merge(topo_df, on="image_id")
+
+    qc_path = paths.results_root() / "qc" / "downsample_topology.csv"
+    qc_path.parent.mkdir(parents=True, exist_ok=True)
+    topo_df.to_csv(qc_path, index=False, encoding="utf-8", lineterminator="\n")
+
+    # 每类疾病取训练集第一张，拼成 2×2 预览图供人工检查（含 train_416_G 这张很暗的青光眼图）
+    preview_ids = [meta.loc[(meta["official_split"] == "train") & (meta["disease"] == d), "image_id"].iloc[0]
+                   for d in ("A", "D", "N")] + ["train_416_G"]
+    tiles = [pp.resize_image(io.read_gray(paths.processed_dir("r2048") / "images" / f"{i}.png"), 512)
+             for i in preview_ids]
+    io.write_gray(paths.results_root() / "qc" / "preprocess" / "preview_r2048.png",
+                  np.vstack([np.hstack(tiles[:2]), np.hstack(tiles[2:])]))
+    print(f"预览图（{', '.join(preview_ids)}）: {paths.results_root() / 'qc' / 'preprocess' / 'preview_r2048.png'}")
+
+    for res in pp.SIZES:
+        n = sum(1 for _ in (paths.processed_dir(res) / "images").glob("*.png"))
+        print(f"{res}: images {n} 张")
+    print(f"标注与 FOV 求交共去掉 {int(topo_df['removed_outside_fov_px'].sum())} 像素")
+    print(f"拓扑统计: {qc_path}")
+    print()
+    summary = topo_df.groupby("res")[["b0", "ep", "vessel_px"]].median().reindex(list(pp.SIZES))
+    print("各分辨率下 GT 的中位数（b0=连通域数，ep=骨架端点数，vessel_px=血管像素数）：")
+    print(summary.to_string())
+    print()
+    print("按疾病的 b0 中位数：")
+    print(topo_df.pivot_table(index="disease", columns="res", values="b0", aggfunc="median")[list(pp.SIZES)].to_string())
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="成员 A 的数据准备步骤")
     parser.add_argument("--step", required=True, choices=STEPS, help="要执行的步骤")
@@ -151,7 +229,8 @@ def main() -> None:
     parser.add_argument("--overwrite", action="store_true", help="覆盖已存在的输出文件")
     args = parser.parse_args()
 
-    handlers = {"metadata": step_metadata, "fov": step_fov, "splits": step_splits}
+    handlers = {"metadata": step_metadata, "fov": step_fov, "splits": step_splits,
+                "preprocess": step_preprocess}
     if args.step not in handlers:
         sys.exit(f"步骤 {args.step!r} 尚未实现，见 docs/TASKS_A_data_eval.md")
     handlers[args.step](args)
