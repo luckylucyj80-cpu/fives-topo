@@ -89,14 +89,16 @@ FR-UNet 先去 https://github.com/lseventeen/FR-UNet 读模型源码，复制时
 
 **验收（tests/test_loss_cldice.py）**
 - `alpha=0` 时 `dice_cldice` 与 `dice` 结果完全相等。
-- 合成一条 3 像素粗的线作为 target；预测为同一条线时 clDice 损失接近 0；预测把线切断 10 像素时 clDice 损失明显上升，而 Dice 损失几乎不变。
+- 只有一条 3 像素粗的线作为 target、预测与 target 相同时，clDice 损失接近 0。
+- target 由一条 15 像素宽的粗血管加一条 3 像素细线组成，预测把细线切断 10 像素：Dice 损失上升 < 0.01，clDice 损失上升 > 0.015，且 clDice 的上升至少是 Dice 的 2 倍（手算约 0.008 对 0.026）。
+  - 为什么不用单独一条细线：3 像素线上切掉 10 列，体积和骨架都减少约 9%，两种损失上升幅度几乎相同（线长 108 时约 0.049 对 0.050）。只有图中还有粗血管、细血管只占体积一小部分时两者才拉开差距，这正是 FIVES 上的实际情况。（2026-11-04 沈煜楠提出，A 用模拟核对过）
 - 梯度能回传（`loss.backward()` 后 logits 有非零梯度）。
 
 ```text
 给 AI 的提示：
 读 SPEC 第 4.4 节和 TASKS_B 的 B3。基于本地 ../clDice-master(1)/clDice-master/cldice_loss/pytorch/ 的代码，
 在 src/fivestopo/losses/ 实现 build_loss。必须修复三点：先 sigmoid、参数顺序、迭代次数 k 可配置。
-先写测试里列出的三个用例，再写实现。
+先写验收里列出的测试（含粗血管 + 细线的用例），再写实现。
 ```
 
 ---
