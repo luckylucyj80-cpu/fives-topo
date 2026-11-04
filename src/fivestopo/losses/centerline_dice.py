@@ -48,33 +48,45 @@ def soft_skeletonize(mask: torch.Tensor, iterations: int = 10) -> torch.Tensor:
 
 class CenterlineDiceLoss(nn.Module):
     """
-    loss = 1 - clDice，clDice = 2·Tprec·Tsens / (Tprec + Tsens)，逐样本计算后取平均。
+    loss = 1 - clDice，clDice = 2·Tprec·Tsens / (Tprec + Tsens)。
 
     Args:
         smooth: 平滑项
         skeleton_iterations: 软骨架迭代次数 k
+        batch_dice: False 时逐样本计算后取平均；True 时整个 batch 合在一起计算（B3，build_loss 使用）
     """
 
-    def __init__(self, smooth: float = 1.0, skeleton_iterations: int = 10):
+    def __init__(self, smooth: float = 1.0, skeleton_iterations: int = 10,
+                 batch_dice: bool = False):
         super().__init__()
         self.smooth = smooth
         self.skeleton_iterations = skeleton_iterations
+        self.batch_dice = batch_dice
 
-    def forward(self, pred: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
+    def forward(self, pred: torch.Tensor, target: torch.Tensor,
+                fov: torch.Tensor | None = None) -> torch.Tensor:
         if pred.dim() == 4:
             pred = pred.squeeze(1)
         if target.dim() == 4:
             target = target.squeeze(1)
+        pred = pred.float()
         target = target.float()
+
+        if fov is not None:
+            if fov.dim() == 4:
+                fov = fov.squeeze(1)
+            fov = fov.float()
+            pred = pred * fov
+            target = target * fov
 
         skel_pred = soft_skeletonize(pred, self.skeleton_iterations)
         skel_true = soft_skeletonize(target, self.skeleton_iterations)
 
-        b = pred.size(0)
-        p = pred.reshape(b, -1)
-        t = target.reshape(b, -1)
-        sp = skel_pred.reshape(b, -1)
-        st = skel_true.reshape(b, -1)
+        n = 1 if self.batch_dice else pred.size(0)
+        p = pred.reshape(n, -1)
+        t = target.reshape(n, -1)
+        sp = skel_pred.reshape(n, -1)
+        st = skel_true.reshape(n, -1)
 
         tprec = ((sp * t).sum(1) + self.smooth) / (sp.sum(1) + self.smooth)
         tsens = ((st * p).sum(1) + self.smooth) / (st.sum(1) + self.smooth)
@@ -88,6 +100,7 @@ def centerline_dice_loss(
     target: torch.Tensor,
     smooth: float = 1.0,
     skeleton_iterations: int = 10,
+    fov: torch.Tensor | None = None,
 ) -> torch.Tensor:
     """函数式接口"""
-    return CenterlineDiceLoss(smooth, skeleton_iterations)(pred, target)
+    return CenterlineDiceLoss(smooth, skeleton_iterations)(pred, target, fov)

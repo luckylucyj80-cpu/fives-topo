@@ -19,38 +19,41 @@ class CombinedLoss(nn.Module):
                alpha=1 时等价于纯CL-Dice Loss
         smooth: 平滑项
         skeleton_iterations: 骨架化迭代次数
+        batch_dice: 传给两个子损失，含义见 DiceLoss
     """
 
     def __init__(
             self,
             alpha: float = 0.5,
             smooth: float = 1.0,
-            skeleton_iterations: int = 10
+            skeleton_iterations: int = 10,
+            batch_dice: bool = False,
     ):
         super().__init__()
         if not 0 <= alpha <= 1:
             raise ValueError(f"alpha必须在[0, 1]范围内，当前值: {alpha}")
 
         self.alpha = alpha
-        self.dice_loss = DiceLoss(smooth=smooth)
+        self.dice_loss = DiceLoss(smooth=smooth, batch_dice=batch_dice)
         self.cl_dice_loss = CenterlineDiceLoss(
             smooth=smooth,
-            skeleton_iterations=skeleton_iterations
+            skeleton_iterations=skeleton_iterations,
+            batch_dice=batch_dice,
         )
 
-    def forward(self, pred: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
+    def forward(self, pred: torch.Tensor, target: torch.Tensor,
+                fov: torch.Tensor | None = None) -> torch.Tensor:
         """
-        计算组合损失
-
         Args:
             pred: 预测概率图 [B, 1, H, W] 或 [B, H, W]
             target: 真值掩码 [B, 1, H, W] 或 [B, H, W]
+            fov: 可选，FOV 外不计损失
 
         Returns:
             loss: 标量
         """
-        dice = self.dice_loss(pred, target)
-        cl_dice = self.cl_dice_loss(pred, target)
+        dice = self.dice_loss(pred, target, fov)
+        cl_dice = self.cl_dice_loss(pred, target, fov)
 
         return (1 - self.alpha) * dice + self.alpha * cl_dice
 
@@ -60,7 +63,8 @@ def combined_loss(
         target: torch.Tensor,
         alpha: float = 0.5,
         smooth: float = 1.0,
-        skeleton_iterations: int = 10
+        skeleton_iterations: int = 10,
+        fov: torch.Tensor | None = None,
 ) -> torch.Tensor:
     """函数式接口"""
     loss_fn = CombinedLoss(
@@ -68,4 +72,4 @@ def combined_loss(
         smooth=smooth,
         skeleton_iterations=skeleton_iterations
     )
-    return loss_fn(pred, target)
+    return loss_fn(pred, target, fov)
