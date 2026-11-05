@@ -120,6 +120,9 @@ def main() -> None:
     over = {"res": args.res, "model": args.model, "loss": args.loss, "mode": args.mode, "device": "cuda"}
     if args.loss != "dice":
         over["alpha"] = 0.5  # α=0 时损失可能跳过骨架计算，测出的时间会偏小
+        # k 按分辨率取 thresholds.json 的值（与 SPEC 一致），不用 base.yaml 的默认值
+        th = io.read_json(paths.processed_dir() / "thresholds.json")
+        over["skel_iter_k"] = int(th["skel_iter_k"][args.res])
     if args.num_workers is not None:
         over["num_workers"] = args.num_workers
     cfg = trainer.merge_config(io.read_yaml(trainer.BASE_CONFIG), over)

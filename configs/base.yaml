@@ -44,5 +44,5 @@ threshold_grid:
   step: 0.05
 
 seed: 1
-num_workers: 4
+num_workers: 12
 device: cuda
