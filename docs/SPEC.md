@@ -454,3 +454,4 @@ ep_pred, ep_gt, ep_diff, thin_sens, rec_bin1, rec_bin2, rec_bin3, rec_bin4, rec_
 | 2026-11-03 | 3.5 节 FOV 改用"红通道 > 5"代替 Otsu；标注存盘前与 FOV 求交。接口和文件格式不变，只影响 A 生成的数据 | 孙炳杰 | 是 |
 | 2026-11-03 | 5.1 节 b1 计算前填掉面积 < 10 像素的孔；bm_err 写明实现方式（与 b0、b1 同样的邻域约定和填孔），不再分块 | 孙炳杰 | 是 |
 | 2026-11-03 | 3.6 节新增 `load_raw`（返回未归一化的 uint8 图像），解决 B4"只用 load_sample"与"在 uint8 上增广"的冲突；现有接口不变 | 沈煜楠 | 是 |
+| 2026-11-06 | 定 RES_MAIN = r2048，skel_iter_k = 13（取自 A 的 thresholds.json）。依据 results/qc/compute_budget.csv：B8 加 B9 合计约 104 h，r1024 约 93 h。训练按 512 patch、每 epoch 2000 个样本，每轮耗时与分辨率基本无关，差别只来自验证。实验用 GPU 2（GPU 4 被其他任务占用）。

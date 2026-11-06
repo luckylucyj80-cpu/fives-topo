@@ -1,0 +1,9 @@
+res,model,loss,sec_per_epoch,epochs,runs,total_hours
+r1024,frunet,dice,279.5,100,3,23.3
+r1024,frunet,dice_cldice,291.4,100,6,48.6
+r1024,unet,dice,59.8,100,3,5.0
+r1024,unet,dice_cldice,72.6,100,8,16.1
+r2048,frunet,dice,307.2,100,3,25.6
+r2048,frunet,dice_cldice,329.6,100,6,54.9
+r2048,unet,dice,38.3,100,3,3.2
+r2048,unet,dice_cldice,93.0,100,8,20.7
