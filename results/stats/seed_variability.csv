@@ -1,5 +1,2 @@
-model,loss,cldice_mean,cldice_std,n_seeds
-frunet,dice,0.985038,0.000315327,3
-frunet,dice_cldice,0.988092,0.00153022,3
-unet,dice,0.968969,0.0245077,3
-unet,dice_cldice,0.988583,0.000818877,3
+model,loss,n_seeds,cldice_mean,cldice_std,dice_mean,dice_std,b0_err_mean,b0_err_std,b1_err_mean,b1_err_std,bm_err_mean,bm_err_std,ep_diff_mean,ep_diff_std,thin_sens_mean,thin_sens_std
+unet,dice,1,0.899565,,0.895182,,31.855,,3.99,,,,14.435,,0.723482,

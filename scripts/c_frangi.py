@@ -59,7 +59,9 @@ def main() -> None:
 
     run = paths.run_dir(RUN_ID)
     run.mkdir(parents=True, exist_ok=True)
-    io.write_json(run / "run_meta.json", _meta())
+    # 只生成一次 meta 并复用：否则结束时再调 _meta() 会把 created_at 覆盖成结束时间
+    meta = _meta()
+    io.write_json(run / "run_meta.json", meta)
     print(f"run 目录: {run}")
     print(f"sigmas=range(1,9)，阈值网格 {THRESHOLD_GRID[0]}–{THRESHOLD_GRID[-1]}，workers={args.workers}")
 
@@ -100,7 +102,6 @@ def main() -> None:
         "grid": list(THRESHOLD_GRID),
     })
 
-    meta = _meta()
     meta["status"] = "done"
     meta["infer_sec_per_image"] = round(elapsed / max(1, len(jobs)), 3)
     io.write_json(run / "run_meta.json", meta)

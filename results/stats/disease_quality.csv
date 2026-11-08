@@ -1,7 +1,7 @@
 model,term,coef,ci_low,ci_high,p
-no_quality,"C(disease, Treatment('N'))[T.A]",0.00454576,-0.0348975,0.043989,0.820439
-no_quality,"C(disease, Treatment('N'))[T.D]",-0.0170842,-0.0565274,0.0223591,0.394038
-no_quality,"C(disease, Treatment('N'))[T.G]",-0.0722387,-0.111682,-0.0327955,0.000386164
-with_quality,"C(disease, Treatment('N'))[T.A]",0.00455439,-0.0255475,0.0346562,0.765709
-with_quality,"C(disease, Treatment('N'))[T.D]",-0.00224328,-0.0332639,0.0287773,0.886731
-with_quality,"C(disease, Treatment('N'))[T.G]",0.00583096,-0.0258808,0.0375427,0.717255
+no_quality_mixed,"C(disease, Treatment('N'))[T.A]",0.00454576,-0.0266216,0.0357131,0.774985
+no_quality_mixed,"C(disease, Treatment('N'))[T.D]",-0.0170842,-0.0460316,0.0118633,0.247383
+no_quality_mixed,"C(disease, Treatment('N'))[T.G]",-0.0722387,-0.102097,-0.0423802,2.11749e-06
+with_quality_mixed,"C(disease, Treatment('N'))[T.A]",0.00455439,-0.0244723,0.0335811,0.758444
+with_quality_mixed,"C(disease, Treatment('N'))[T.D]",-0.00224328,-0.0316085,0.027122,0.880981
+with_quality_mixed,"C(disease, Treatment('N'))[T.G]",0.00583096,-0.0192314,0.0308934,0.648389
