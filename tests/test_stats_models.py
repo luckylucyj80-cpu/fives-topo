@@ -128,3 +128,104 @@ def test_structural_contrast_runs():
 def test_resolution_analysis_empty_without_res_column():
     df = _synthetic().drop(columns=["res"])
     assert sm.resolution_analysis(df).empty
+
+
+def test_seed_variability_multiple_metrics():
+    """C9 的 table1 需要多个指标的均值 ± 种子间标准差，不能只有 clDice"""
+    df = _synthetic()
+    out = sm.seed_variability(df)
+    assert not out.empty
+    for m in ("cldice", "dice", "ep_diff", "thin_sens"):
+        assert f"{m}_mean" in out.columns
+        assert f"{m}_std" in out.columns
+    assert "n_seeds" in out.columns
+    assert len(out) == 4          # 2 模型 × 2 损失
+    assert set(out["n_seeds"]) == {3}
+
+
+def test_seed_variability_empty_and_missing_columns():
+    assert sm.seed_variability(pd.DataFrame()).empty
+    assert sm.seed_variability(pd.DataFrame({"model": ["unet"], "loss": ["dice"]})).empty
+
+
+def test_seed_variability_contaminated_by_fake_rows():
+    """假 run 混入会让 clDice 虚高（真实情况：假 run 约 0.99、真 run 约 0.90）"""
+    df = _synthetic()
+    fake = df.copy()
+    fake["kind"] = "fake"
+    fake["cldice"] = 0.999
+    mixed = pd.concat([df, fake], ignore_index=True)
+    real_only = sm.seed_variability(mixed[mixed["kind"] != "fake"])
+    contaminated = sm.seed_variability(mixed)
+    assert real_only["cldice_mean"].max() < contaminated["cldice_mean"].max()
+
+
+def test_disease_quality_uses_mixed_model():
+    """
+    df_img 是重复测量（同一张图 4 行），必须用混合模型而不是 OLS。
+
+    放在子进程里跑：statsmodels 的混合模型优化在本项目全量 pytest 上下文中
+    会与前面加载的原生扩展（torch/MKL）冲突导致收集期崩溃，
+    单独运行时正常。用独立进程验证，既不丢测试价值也不影响全量。
+    """
+    import subprocess
+    import sys
+
+    code = (
+        "import pandas as pd;"
+        "from fivestopo.stats import models as sm;"
+        "import tests.test_stats_models as T;"
+        "df=T._synthetic();"
+        "df['disease']=(df.index%4).map({0:'A',1:'D',2:'G',3:'N'});"
+        "df['q_illum']=(df.index%2).astype(int);"
+        "df['q_blur']=(df.index%3==0).astype(int);"
+        "df['q_contrast']=(df.index%5==0).astype(int);"
+        "img=sm.select_main(df, sm.StatsConfig(res_main='r1024', alpha=0.5, k=7));"
+        "out=sm.disease_quality(img);"
+        "assert not out.empty, 'empty';"
+        "assert out['term'].str.startswith('C(disease').all();"
+        "assert 'no_quality_mixed' in set(out['model']);"
+        "print('OK')"
+    )
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert "OK" in r.stdout
+
+
+def test_holm_scope_global_vs_within_model():
+    """hol_m_scope=global 时全部检验统一校正，within_model 时每模型内单独校正"""
+    df_img = sm.select_main(_synthetic(), sm.StatsConfig(res_main="r1024", alpha=0.5, k=7))
+    g = sm.build_contrasts(df_img, sm.StatsConfig(n_boot=200, seed=1, holm_scope="global"))
+    w = sm.build_contrasts(df_img, sm.StatsConfig(n_boot=200, seed=1, holm_scope="within_model"))
+    n = sm.build_contrasts(df_img, sm.StatsConfig(n_boot=200, seed=1, holm_scope="none"))
+    assert len(g) == len(w) == len(n) == 14
+    # global 校正的检验数更多，校正后 p 值不会更小
+    assert (g["holm_p"].fillna(0) >= w["holm_p"].fillna(0) - 1e-12).all()
+    # none 等价于原始 p
+    assert np.allclose(n["holm_p"], n["wilcoxon_p"], equal_nan=True)
+
+
+def test_holm_scope_invalid_raises():
+    df_img = sm.select_main(_synthetic(), sm.StatsConfig(res_main="r1024", alpha=0.5, k=7))
+    with pytest.raises(ValueError):
+        sm.build_contrasts(df_img, sm.StatsConfig(n_boot=10, holm_scope="bogus"))
+
+
+def test_success_check_uses_configurable_thresholds():
+    """阈值来自 StatsConfig，与预注册第 5 节对应，可覆盖"""
+    df_img = sm.select_main(_synthetic(), sm.StatsConfig(res_main="r1024", alpha=0.5, k=7))
+    contrasts = sm.build_contrasts(df_img, sm.StatsConfig(n_boot=200, seed=2024))
+    # 默认 0.02：合成数据增益约 0.03，应通过
+    strict_pass = sm.success_check(contrasts, sm.StatsConfig())
+    assert all(c["gain_ok"] for c in strict_pass)
+    # 把门槛提到 0.5，同样数据应全部不达标
+    strict_fail = sm.success_check(
+        contrasts, sm.StatsConfig(cldice_gain_min=0.5, dice_drop_max=0.005))
+    assert all(not c["gain_ok"] for c in strict_fail)
+    # 每行都带回实际使用的判据
+    assert all("clDice≥" in c["thresholds"] for c in strict_pass)
+
+
+def test_statsconfig_describe_mentions_thresholds():
+    s = sm.StatsConfig().describe()
+    assert "clDice≥" in s and "Dice 下降≤" in s and "holm=" in s

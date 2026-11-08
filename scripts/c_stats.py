@@ -41,11 +41,21 @@ def main() -> None:
     ap.add_argument("--k", type=int, default=None, help="选定的 k；未定时不按 k 筛选")
     ap.add_argument("--n-boot", type=int, default=1000, help="bootstrap 次数，默认 1000")
     ap.add_argument("--seed", type=int, default=2024, help="随机种子，默认 2024")
+    ap.add_argument("--cldice-gain-min", type=float, default=sm.CLDICE_GAIN_MIN,
+                    help=f"成功标准：clDice 平均提升下限，默认 {sm.CLDICE_GAIN_MIN}（与预注册一致）")
+    ap.add_argument("--dice-drop-max", type=float, default=sm.DICE_DROP_MAX,
+                    help=f"成功标准：Dice 平均下降上限，默认 {sm.DICE_DROP_MAX}（与预注册一致）")
+    ap.add_argument("--holm-scope", choices=sm.HOLM_SCOPES, default="global",
+                    help="Holm 校正范围：global=全部检验统一校正（任务书默认），"
+                         "within_model=每模型内校正，none=不校正")
     args = ap.parse_args()
 
     in_path = args.input or str(all_metrics_path())
     cfg = sm.StatsConfig(res_main=args.res, alpha=args.alpha, k=args.k,
-                         n_boot=args.n_boot, seed=args.seed)
+                         n_boot=args.n_boot, seed=args.seed,
+                         cldice_gain_min=args.cldice_gain_min,
+                         dice_drop_max=args.dice_drop_max,
+                         holm_scope=args.holm_scope)
     out_dir = paths.results_root() / "stats"
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -54,7 +64,6 @@ def main() -> None:
     df = sm.load_all_metrics(in_path)
     print(f"读入 {len(df)} 行，{df['run_id'].nunique()} 个 run")
 
-    main_df = df  # 种子波动、分辨率、疾病分析用全表
     df_img = sm.select_main(df, cfg)
     if df_img.empty:
         # 全是假 run 时，用假数据开发流水线（kind=="fake"），并打印明确提示
@@ -83,12 +92,14 @@ def main() -> None:
     h1_df = pd.DataFrame([{"metric": k, **v} for k, v in h1.items()])
     _write(h1_df, "h1_test.csv", out_dir)
 
-    # 5) 成功标准判定
-    checks = sm.success_check(contrasts)
+    # 5) 成功标准判定（阈值来自 cfg，默认与预注册第 5 节一致）
+    checks = sm.success_check(contrasts, cfg)
     lines = ["# 成功标准判定（对照 docs/PREREGISTRATION.md 第 5 节）", "",
-             "标准：clDice 平均提升 ≥ 0.02 且 95% CI 下限 > 0，同时 Dice 平均下降 ≤ 0.005。", ""]
+             f"标准：clDice 平均提升 ≥ **{cfg.cldice_gain_min}** 且 95% CI 下限 > 0，"
+             f"同时 Dice 平均下降 ≤ **{cfg.dice_drop_max}**。", "",
+             f"Holm 校正范围：`{cfg.holm_scope}`；bootstrap {cfg.n_boot} 次，种子 {cfg.seed}。", ""]
     if any(pd.isna(c["cldice_gain"]) for c in checks):
-        lines.append("⚠️ 当前数据无法判定（缺少 clDice/Dice 对比，可能全是假 run 或配置未齐）。")
+        lines.append("⚠️ 当前数据无法判定（缺少 clDice/Dice 配对对比，可能主实验配置未齐）。")
     for c in checks:
         verdict = "通过" if c["success"] else "未通过"
         lines.append(f"- **{c['model']}**：{verdict}；clDice 提升 {c['cldice_gain']:+.5f} "
@@ -98,11 +109,17 @@ def main() -> None:
     (out_dir / "success_check.md").write_text("\n".join(lines), encoding="utf-8")
     print(f"已写出 {out_dir / 'success_check.md'}")
 
-    # 6) 种子波动
-    _write(sm.seed_variability(main_df), "seed_variability.csv", out_dir)
+    # 6) 种子波动：只算真 run，绝不能把假 run 混进来
+    real_df = df[df["kind"] == "model"]
+    if real_df.empty:
+        print("[跳过] seed_variability：没有真 run（假 run 的种子波动无意义，不进结果）")
+        _write(pd.DataFrame(), "seed_variability.csv", out_dir)
+    else:
+        _write(sm.seed_variability(real_df), "seed_variability.csv", out_dir)
 
-    # 7) 分辨率分析
-    _write(sm.resolution_analysis(main_df, cfg), "resolution.csv", out_dir)
+    # 7) 分辨率分析：需要 patch + whole 两种 mode，先聚合成 df_img 再筛
+    res_df = sm.aggregate_metrics(df[df["kind"] == "model"]) if not real_df.empty else df_img
+    _write(sm.resolution_analysis(res_df, cfg), "resolution.csv", out_dir)
 
     # 8) 疾病 / 质量拆分
     _write(sm.disease_quality(df_img), "disease_quality.csv", out_dir)
