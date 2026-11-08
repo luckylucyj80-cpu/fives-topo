@@ -1,0 +1,8 @@
+model,metric,mean_diff,ci_low,ci_high,wilcoxon_p,n,holm_p
+unet,cldice,,,,,0,
+unet,dice,,,,,0,
+unet,b0_err,,,,,0,
+unet,b1_err,,,,,0,
+unet,bm_err,,,,,0,
+unet,ep_diff,,,,,0,
+unet,thin_sens,,,,,0,

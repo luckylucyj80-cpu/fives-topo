@@ -1,0 +1,5 @@
+model,loss,cldice_mean,cldice_std,n_seeds
+frunet,dice,0.985038,0.000315327,3
+frunet,dice_cldice,0.988092,0.00153022,3
+unet,dice,0.968969,0.0245077,3
+unet,dice_cldice,0.988583,0.000818877,3
