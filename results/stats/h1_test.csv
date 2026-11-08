@@ -1,0 +1,8 @@
+metric,loss_effect,struct_effect,diff,ci_low,ci_high
+cldice,,,,,
+dice,,,,,
+b0_err,,,,,
+b1_err,,,,,
+bm_err,,,,,
+ep_diff,,,,,
+thin_sens,,,,,
