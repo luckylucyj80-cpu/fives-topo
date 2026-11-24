@@ -1,0 +1,6 @@
+model: unet
+loss: dice_cldice
+alpha: 0.5
+skel_iter_k: 13
+res: r2048
+seed: 1

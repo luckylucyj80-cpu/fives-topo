@@ -1,0 +1,9 @@
+configs/runs/unet_dicecl_a0.3_k13_r2048_patch_s1.yaml
+configs/runs/unet_dicecl_a0.5_k13_r2048_patch_s1.yaml
+configs/runs/unet_dicecl_a0.7_k13_r2048_patch_s1.yaml
+configs/runs/unet_dicecl_a0.5_k11_r2048_patch_s1.yaml
+configs/runs/unet_dicecl_a0.5_k16_r2048_patch_s1.yaml
+configs/runs/frunet_dicecl_a0.3_k13_r2048_patch_s1.yaml
+configs/runs/frunet_dicecl_a0.5_k13_r2048_patch_s1.yaml
+configs/runs/frunet_dicecl_a0.7_k13_r2048_patch_s1.yaml
+configs/runs/frunet_dice_a0_k0_r2048_patch_s1.yaml

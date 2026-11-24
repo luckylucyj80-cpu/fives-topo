@@ -10,9 +10,9 @@ def base():
 
 
 def test_run_id_spec_examples(base):
-    cfg = merge_config(base, {"loss": "dice_cldice", "alpha": 0.5, "skel_iter_k": 5})
+    cfg = merge_config(base, {"model": "unet", "loss": "dice_cldice", "alpha": 0.5, "skel_iter_k": 5, "res": "r1024", "mode": "patch", "seed": 1})
     assert make_run_id(cfg) == "unet_dicecl_a0.5_k5_r1024_patch_s1"
-    cfg = merge_config(base, {"res": "r512", "mode": "whole", "seed": 2, "skel_iter_k": 7})
+    cfg = merge_config(base, {"model": "unet", "loss": "dice", "res": "r512", "mode": "whole", "seed": 2, "skel_iter_k": 7})
     assert make_run_id(cfg) == "unet_dice_a0_k0_r512_whole_s2"
 
 
