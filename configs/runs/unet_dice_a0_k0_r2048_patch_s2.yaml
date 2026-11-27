@@ -1,0 +1,4 @@
+model: unet
+loss: dice
+res: r2048
+seed: 2
