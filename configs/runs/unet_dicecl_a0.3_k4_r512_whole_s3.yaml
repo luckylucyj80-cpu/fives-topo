@@ -1,0 +1,7 @@
+# A12 分辨率对照：unet + dice_cldice（B8 定 alpha=0.3，thresholds.json 定 r512 k=4），种子 3
+loss: dice_cldice
+alpha: 0.3
+skel_iter_k: 4
+res: r512
+mode: whole
+seed: 3

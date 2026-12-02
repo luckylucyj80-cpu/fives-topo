@@ -1,0 +1,6 @@
+configs/runs/unet_dice_a0_k0_r512_whole_s1.yaml
+configs/runs/unet_dice_a0_k0_r512_whole_s2.yaml
+configs/runs/unet_dice_a0_k0_r512_whole_s3.yaml
+configs/runs/unet_dicecl_a0.3_k4_r512_whole_s1.yaml
+configs/runs/unet_dicecl_a0.3_k4_r512_whole_s2.yaml
+configs/runs/unet_dicecl_a0.3_k4_r512_whole_s3.yaml

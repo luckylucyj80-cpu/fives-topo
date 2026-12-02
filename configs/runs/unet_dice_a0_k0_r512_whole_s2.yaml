@@ -1,0 +1,4 @@
+# A12 分辨率对照：unet + dice，r512 整图，种子 2
+res: r512
+mode: whole
+seed: 2

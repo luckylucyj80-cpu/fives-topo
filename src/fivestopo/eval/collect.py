@@ -2,6 +2,7 @@
 汇总所有 run 的测试集指标（任务 A9，SPEC 5.3）→ results/all_metrics.csv，C 的统计输入
 """
 from pathlib import Path
+import re
 
 import pandas as pd
 
@@ -65,6 +66,67 @@ def _registry_runs(exclude: set[str]) -> list[dict]:
     return out
 
 
+_MODEL_RUN_RE = re.compile(
+    r"^(?P<model>unet|frunet|wnet)_(?P<loss>dice|dicecl|skelrec|cbdice)"
+    r"_a(?P<alpha>\d+(?:\.\d+)?)_k(?P<k>\d+)_(?P<res>r2048|r1024|r512)"
+    r"_(?P<mode>patch|whole)_s(?P<seed>\d+)$"
+)
+_FRANGI_RUN_RE = re.compile(r"^frangi_(?P<res>r2048|r1024|r512)$")
+_POSTPROC_RUN_RE = re.compile(r"^close_r\d+_from_.+$")
+_LOSS_FULL = {"dice": "dice", "dicecl": "dice_cldice", "skelrec": "skelrecall", "cbdice": "cbdice"}
+
+
+def parse_run_id_meta(run_id: str) -> dict | None:
+    """按 SPEC 4.2 的命名规则从 run_id 解析元数据；不匹配（如 gt_topology、*__val 等）时返回 None"""
+    m = _MODEL_RUN_RE.match(run_id)
+    if m:
+        return {
+            "run_id": run_id,
+            "kind": "model",
+            "model": m.group("model"),
+            "loss": _LOSS_FULL[m.group("loss")],
+            "alpha": float(m.group("alpha")),
+            "k": int(m.group("k")),
+            "res": m.group("res"),
+            "mode": m.group("mode"),
+            "seed": int(m.group("seed")),
+            "status": "done",
+            "is_fake": False,
+        }
+    m = _FRANGI_RUN_RE.match(run_id)
+    if m:
+        return {
+            "run_id": run_id, "kind": "frangi", "model": None, "loss": None,
+            "alpha": None, "k": None, "res": m.group("res"), "mode": None, "seed": None,
+            "status": "done", "is_fake": False,
+        }
+    if _POSTPROC_RUN_RE.match(run_id):
+        return {
+            "run_id": run_id, "kind": "postproc", "model": None, "loss": None,
+            "alpha": None, "k": None, "res": None, "mode": None, "seed": None,
+            "status": "done", "is_fake": False,
+        }
+    return None
+
+
+def _metrics_only_runs(exclude: set[str]) -> list[dict]:
+    """扫描 results/metrics/*.csv，为既不在本地 runs/ 也不在 run_registry.csv 中的合规真 run 补齐元数据"""
+    mdir = paths.results_root() / "metrics"
+    if not mdir.exists():
+        return []
+    out = []
+    for p in sorted(mdir.glob("*.csv")):
+        if p.name.endswith(".partial.csv") or "__" in p.stem:
+            continue
+        rid = p.stem
+        if rid in exclude:
+            continue
+        meta = parse_run_id_meta(rid)
+        if meta is not None:
+            out.append(meta)
+    return out
+
+
 def collect(include_fake: bool = False) -> tuple[Path, dict]:
     """
     合并所有 status=done 的 run 的测试集指标，拼上 run_meta 和 metadata 的字段
@@ -78,7 +140,11 @@ def collect(include_fake: bool = False) -> tuple[Path, dict]:
     meta_df = pd.read_csv(metadata.metadata_path())[META_COLUMNS]
     frames, report = [], {"included": [], "no_metrics": [], "skipped": {}}
     local_runs = list_runs()
-    all_runs = sorted(local_runs + _registry_runs({r["run_id"] for r in local_runs}), key=lambda r: r["run_id"])
+    seen = {r["run_id"] for r in local_runs}
+    reg_runs = _registry_runs(seen)
+    seen |= {r["run_id"] for r in reg_runs}
+    extra_runs = _metrics_only_runs(seen)
+    all_runs = sorted(local_runs + reg_runs + extra_runs, key=lambda r: r["run_id"])
     for run in all_runs:
         rid = run["run_id"]
         if run.get("status") != "done":
