@@ -83,6 +83,46 @@ def test_collect(eval_env):
     assert set(df["disease"]) == {"A", "D"} and (df["model"] == "unet").all() and (df["kind"] == "fake").all()
 
 
+def test_collect_from_registry_without_run_dir(eval_env):
+    """跨机代跑评估时本地没有 results/runs/<run_id>/，应能从 run_registry.csv 补齐元数据并忽略 __val 等文件"""
+    d = _make_fake_run(eval_env)
+    fake_csv = er.evaluate_run("fake_unet_dice_s1", workers=1, with_bm=False, progress=False)
+    # 模拟服务器传回的主实验 test CSV、val CSV 与 gt_topology.csv（无对应 results/runs/ 目录）
+    rid = "unet_dicecl_a0.3_k11_r2048_patch_s1"
+    metrics_dir = fake_csv.parent
+    df_test = pd.read_csv(fake_csv)
+    df_test.to_csv(metrics_dir / f"{rid}.csv", index=False)
+    df_test.assign(split="val").to_csv(metrics_dir / f"{rid}__val.csv", index=False)
+    pd.DataFrame({"image_id": eval_env["ids"]["test"]}).to_csv(metrics_dir / "gt_topology.csv", index=False)
+    # 删除本地假 run 目录，只留注册表（含 1 个主实验 + 1 个仅有 val 的扫描 run）
+    for p in d.rglob("*"):
+        if p.is_file():
+            p.unlink()
+    for p in sorted(d.rglob("*"), reverse=True):
+        p.rmdir()
+    d.rmdir()
+    fake_csv.unlink()
+
+    qc_dir = metrics_dir.parent / "qc"
+    qc_dir.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame([
+        {"run_id": rid, "model": "unet", "loss": "dice_cldice", "alpha": 0.3, "k": 11,
+         "res": "r2048", "mode": "patch", "seed": 1, "status": "done"},
+        {"run_id": "unet_dicecl_a0.5_k13_r2048_patch_s1", "model": "unet", "loss": "dice_cldice",
+         "alpha": 0.5, "k": 13, "res": "r2048", "mode": "patch", "seed": 1, "status": "done"},
+    ]).to_csv(qc_dir / "run_registry.csv", index=False)
+
+    path, report = col.collect()
+    df = pd.read_csv(path)
+    assert list(df.columns) == col.ALL_METRICS_COLUMNS
+    assert report["included"] == [rid]
+    assert report["no_metrics"] == []
+    assert len(df) == 2
+    assert (df["kind"] == "model").all()
+    assert (df["model"] == "unet").all() and (df["loss"] == "dice_cldice").all()
+    assert (df["alpha"] == 0.3).all() and (df["k"] == 11).all() and (df["seed"] == 1).all()
+
+
 def test_all_metrics_columns_match_spec():
     spec = ("run_id, kind, model, loss, alpha, k, res, mode, seed, image_id, disease, q_illum, q_blur, "
             "q_contrast, q_sum, dice, sens, spec, cldice, b0_pred, b0_gt, b0_err, b1_pred, b1_gt, b1_err, "

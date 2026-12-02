@@ -35,6 +35,36 @@ def list_runs() -> list[dict]:
     return out
 
 
+def _registry_runs(exclude: set[str]) -> list[dict]:
+    """从 results/qc/run_registry.csv 补齐本地没有 runs/<run_id>/、但已有测试集指标 CSV 的 run"""
+    reg_path = paths.results_root() / "qc" / "run_registry.csv"
+    if not reg_path.exists():
+        return []
+    reg_df = pd.read_csv(reg_path)
+    out = []
+    for _, row in reg_df.iterrows():
+        rid = str(row["run_id"])
+        if rid in exclude or not metrics_path(rid, "test").exists():
+            continue
+        kind = str(row["kind"]) if "kind" in row and pd.notna(row["kind"]) else (
+            "fake" if rid.startswith("fake_") else "model"
+        )
+        out.append({
+            "run_id": rid,
+            "kind": kind,
+            "model": row["model"] if pd.notna(row.get("model")) else None,
+            "loss": row["loss"] if pd.notna(row.get("loss")) else None,
+            "alpha": float(row["alpha"]) if pd.notna(row.get("alpha")) else None,
+            "k": int(row["k"]) if pd.notna(row.get("k")) else None,
+            "res": row["res"] if pd.notna(row.get("res")) else None,
+            "mode": row["mode"] if pd.notna(row.get("mode")) else None,
+            "seed": int(row["seed"]) if pd.notna(row.get("seed")) else None,
+            "status": str(row["status"]) if pd.notna(row.get("status")) else None,
+            "is_fake": kind == "fake",
+        })
+    return out
+
+
 def collect(include_fake: bool = False) -> tuple[Path, dict]:
     """
     合并所有 status=done 的 run 的测试集指标，拼上 run_meta 和 metadata 的字段
@@ -47,7 +77,9 @@ def collect(include_fake: bool = False) -> tuple[Path, dict]:
     """
     meta_df = pd.read_csv(metadata.metadata_path())[META_COLUMNS]
     frames, report = [], {"included": [], "no_metrics": [], "skipped": {}}
-    for run in list_runs():
+    local_runs = list_runs()
+    all_runs = sorted(local_runs + _registry_runs({r["run_id"] for r in local_runs}), key=lambda r: r["run_id"])
+    for run in all_runs:
         rid = run["run_id"]
         if run.get("status") != "done":
             report["skipped"][rid] = f"status={run.get('status')!r}"
