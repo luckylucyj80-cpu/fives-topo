@@ -1,0 +1,5 @@
+arm,model,loss,alpha,k,n_seeds,dice_mean,dice_sd,cldice_mean,cldice_sd,thin_sens_mean,thin_sens_sd,sens_mean,sens_sd,spec_mean,spec_sd,thresholds,split,res,mode,n_images
+unet+dice,unet,dice,0,0,3,91.80,0.008,92.31,0.018,73.73,0.239,90.81,0.040,99.30,0.004,0.35;0.4;0.1,val,r2048,patch,60
+unet+dicecl,unet,dice_cldice,0.3,11,3,91.60,0.006,92.43,0.049,73.65,0.205,90.58,0.090,99.29,0.013,0.65;0.65;0.6,val,r2048,patch,60
+frunet+dice,frunet,dice,0,0,3,88.68,0.044,89.48,0.032,67.08,0.044,86.41,0.279,99.19,0.031,0.05;0.05;0.05,val,r2048,patch,60
+frunet+dicecl,frunet,dice_cldice,0.3,13,3,88.40,0.046,90.22,0.043,71.30,0.290,87.59,0.114,98.97,0.005,0.25;0.3;0.15,val,r2048,patch,60

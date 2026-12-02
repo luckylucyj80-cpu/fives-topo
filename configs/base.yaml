@@ -5,8 +5,8 @@
 model: unet                 # unet | frunet | wnet
 loss: dice                  # dice | dice_cldice | skelrecall | cbdice
 alpha: 0.0                  # clDice 权重；dice 损失时为 0
-skel_iter_k: 10             # soft skeleton 迭代次数；A 的 thresholds.json 出来后改为对应分辨率的值
-res: r1024                  # r2048 | r1024 | r512；主实验分辨率由 B7 试跑后三人决定
+skel_iter_k: 13
+res: r2048
 mode: patch                 # patch | whole（whole 只用于 r512 分辨率对照）
 patch: 512
 batch_size: 8
@@ -44,5 +44,5 @@ threshold_grid:
   step: 0.05
 
 seed: 1
-num_workers: 4
+num_workers: 12
 device: cuda

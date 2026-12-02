@@ -1,0 +1,6 @@
+res,model,sec_per_epoch,epochs,runs,total_hours
+r1024,frunet,289.3,100,9,72.33
+r1024,unet,71.3,100,15,29.71
+r2048,frunet,328.1,100,9,82.03
+r2048,unet,84.3,100,15,35.11
+r512,unet,18.2,100,6,3.04

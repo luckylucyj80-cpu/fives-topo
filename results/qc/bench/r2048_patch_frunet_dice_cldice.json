@@ -1,0 +1,37 @@
+{
+  "res": "r2048",
+  "mode": "patch",
+  "model": "frunet",
+  "loss": "dice_cldice",
+  "alpha": 0.5,
+  "k": 13,
+  "device": "NVIDIA RTX A6000",
+  "torch": "2.11.0+cu128",
+  "batch_size": 8,
+  "patch": 512,
+  "samples_per_epoch": 2000,
+  "num_workers": 12,
+  "amp": true,
+  "infer": {
+    "patch": 512,
+    "overlap": 0.5,
+    "batch": 8
+  },
+  "bench_epochs": 3,
+  "epoch_sec": [
+    297.8,
+    296.4,
+    458.3
+  ],
+  "train_sec_per_epoch": 297.7481534394989,
+  "val_sec": 159.2036931210023,
+  "pred_sec_per_image": 2.2831447622011183,
+  "pred_images_timed": 5,
+  "n_val": 60,
+  "n_test": 200,
+  "data_only_sec_per_epoch": 16.56734451900411,
+  "peak_mem_alloc_mb": 14853.6,
+  "peak_mem_reserved_mb": 15804.0,
+  "config_epochs": 100,
+  "config_val_every": 5
+}
