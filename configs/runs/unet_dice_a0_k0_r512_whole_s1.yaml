@@ -1,3 +1,4 @@
-# A12 分辨率对照：unet + dice，r512 整图，种子 1（只写与 base.yaml 不同的字段）
+# A12 分辨率对照：unet + dice，r512 整图，种子 1（WholeImageDataset 已驻留内存，num_workers=0 免容器 /dev/shm 限制）
 res: r512
 mode: whole
+num_workers: 0

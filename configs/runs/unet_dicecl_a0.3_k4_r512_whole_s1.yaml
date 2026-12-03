@@ -4,3 +4,4 @@ alpha: 0.3
 skel_iter_k: 4
 res: r512
 mode: whole
+num_workers: 0

@@ -29,6 +29,7 @@ def test_a12_resolution_configs_match_spec():
         assert cfg["model"] == "unet"
         assert cfg["res"] == "r512"
         assert cfg["mode"] == "whole"
+        assert cfg["num_workers"] == 0
         if cfg["loss"] == "dice_cldice":
             assert cfg["alpha"] == pytest.approx(0.3)
             assert cfg["skel_iter_k"] == expected_k
@@ -51,18 +52,15 @@ def test_parse_run_id_meta_and_metrics_only_collect(eval_env):  # noqa: F811
     assert col.parse_run_id_meta("frangi_r2048")["kind"] == "frangi"
     assert col.parse_run_id_meta("close_r2_from_unet_dice_a0_k0_r2048_patch_s1")["kind"] == "postproc"
 
-    d = _make_fake_run(eval_env)
-    fake_csv = er.evaluate_run("fake_unet_dice_s1", workers=1, with_bm=False, progress=False)
     rid = "unet_dicecl_a0.3_k4_r512_whole_s2"
-    df_test = pd.read_csv(fake_csv)
-    df_test.to_csv(fake_csv.parent / f"{rid}.csv", index=False)
-    for p in d.rglob("*"):
-        if p.is_file():
-            p.unlink()
-    for p in sorted(d.rglob("*"), reverse=True):
-        p.rmdir()
-    d.rmdir()
-    fake_csv.unlink()
+    metrics_dir = eval_env["results"] / "metrics"
+    metrics_dir.mkdir(parents=True, exist_ok=True)
+    row_base = {c: 0.9 for c in er.EVAL_COLUMNS[3:]}
+    df_test = pd.DataFrame([
+        {"image_id": img_id, "split": "test", "threshold": 0.5, **row_base}
+        for img_id in eval_env["ids"]["test"]
+    ])[er.EVAL_COLUMNS]
+    df_test.to_csv(metrics_dir / f"{rid}.csv", index=False)
 
     path, report = col.collect()
     df = pd.read_csv(path)
@@ -113,3 +111,19 @@ def test_build_resolution_table_and_report():
     assert "r512 whole + dice_cldice" in text
     assert "ΔclDice = +1.50pp" in text
     assert "GT 连通域 b0" in text
+
+
+def test_torch_amp_gradscaler_compat(monkeypatch):
+    """验证 PyTorch 2.1/2.2 无 torch.amp.GradScaler 时兼容补丁可正常构造 scaler"""
+    import importlib.util
+    import torch
+
+    spec = importlib.util.spec_from_file_location("a_run_a12", paths.PROJECT_ROOT / "scripts" / "a_run_a12.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    monkeypatch.delattr(torch.amp, "GradScaler", raising=False)
+    assert not hasattr(torch.amp, "GradScaler")
+    mod._ensure_torch_amp_compat()
+    scaler = torch.amp.GradScaler("cuda", enabled=False)
+    assert scaler is not None and not scaler.is_enabled()

@@ -34,8 +34,22 @@ from fivestopo.train.trainer import load_config, make_run_id
 DEFAULT_LIST = paths.PROJECT_ROOT / "configs" / "runs" / "resolution.txt"
 
 
+def _ensure_torch_amp_compat() -> None:
+    """兼容 PyTorch < 2.3（如深大智算平台 PyTorch 2.1.2 镜像）：旧版 GradScaler 位于 torch.cuda.amp 下且首参非 device"""
+    need_patch = not hasattr(torch.amp, "GradScaler")
+    if not need_patch:
+        try:
+            torch.amp.GradScaler("cuda", enabled=False)
+        except (TypeError, ValueError):
+            need_patch = True
+    if need_patch:
+        torch.amp.GradScaler = lambda _device="cuda", **kwargs: torch.cuda.amp.GradScaler(**kwargs)  # type: ignore[attr-defined]
+
+
 def _preflight(allow_no_bm: bool, dry_run: bool) -> None:
     """运行前检查预处理数据、CUDA 与 betti_matching"""
+    _ensure_torch_amp_compat()
+    print(f"PyTorch 版本: {torch.__version__}")
     print(f"数据目录: {paths.data_root()}")
     print(f"结果目录: {paths.results_root()}")
     required = [

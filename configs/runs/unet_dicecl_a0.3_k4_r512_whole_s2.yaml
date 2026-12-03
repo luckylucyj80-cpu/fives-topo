@@ -5,3 +5,4 @@ skel_iter_k: 4
 res: r512
 mode: whole
 seed: 2
+num_workers: 0
