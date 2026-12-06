@@ -1,1 +1,31 @@
-
+metric,term,coef,ci_low,ci_high,p
+cldice,Intercept,0.905294,0.891005,0.919584,0
+cldice,"C(loss, Treatment('dice'))[T.dice_cldice]",0.00242969,0.00035197,0.00450741,0.0219064
+cldice,hi_res,-0.00509306,-0.00717078,-0.00301534,1.55209e-06
+cldice,"C(loss, Treatment('dice'))[T.dice_cldice]:hi_res",-0.000744479,-0.00368282,0.00219386,0.619478
+cldice,Group Var,93.5996,72.3139,114.885,6.77992e-18
+ep_diff,Intercept,26.2917,22.0562,30.5271,4.6905e-34
+ep_diff,"C(loss, Treatment('dice'))[T.dice_cldice]",-46.27,-49.2695,-43.2705,8.5396e-201
+ep_diff,hi_res,-14.23,-17.2295,-11.2305,1.42896e-20
+ep_diff,"C(loss, Treatment('dice'))[T.dice_cldice]:hi_res",51.0417,46.7997,55.2837,5.73811e-123
+ep_diff,Group Var,2.9877,2.25316,3.72225,1.56157e-15
+thin_sens,Intercept,0.698748,0.675888,0.721609,0
+thin_sens,"C(loss, Treatment('dice'))[T.dice_cldice]",0.00600151,-0.000582156,0.0125852,0.0739931
+thin_sens,hi_res,0.023573,0.0169893,0.0301567,2.2555e-12
+thin_sens,"C(loss, Treatment('dice'))[T.dice_cldice]:hi_res",-0.0070204,-0.0163311,0.00229032,0.139451
+thin_sens,Group Var,23.1131,17.8125,28.4136,1.26973e-17
+b0_err,Intercept,38.67,36.9268,40.4132,0
+b0_err,"C(loss, Treatment('dice'))[T.dice_cldice]",-24.945,-26.5168,-23.3732,2.06615e-212
+b0_err,hi_res,-7.80333,-9.37515,-6.23151,2.23953e-22
+b0_err,"C(loss, Treatment('dice'))[T.dice_cldice]:hi_res",28.1267,25.9038,30.3496,9.00018e-136
+b0_err,Group Var,1.46005,1.07207,1.84804,1.63506e-13
+b1_err,Intercept,4.37,3.88904,4.85096,6.08399e-71
+b1_err,"C(loss, Treatment('dice'))[T.dice_cldice]",-0.19,-0.408018,0.0280181,0.0876209
+b1_err,hi_res,-0.3,-0.518018,-0.0819819,0.00699728
+b1_err,"C(loss, Treatment('dice'))[T.dice_cldice]:hi_res",0.343333,0.0350091,0.651658,0.0290718
+b1_err,Group Var,8.73318,6.69505,10.7713,4.53169e-17
+dice,Intercept,0.884134,0.87038,0.897889,0
+dice,"C(loss, Treatment('dice'))[T.dice_cldice]",-0.00346104,-0.00559443,-0.00132764,0.00147437
+dice,hi_res,0.011401,0.00926764,0.0135344,1.13471e-25
+dice,"C(loss, Treatment('dice'))[T.dice_cldice]:hi_res",0.00138633,-0.00163074,0.0044034,0.367803
+dice,Group Var,82.1335,63.4457,100.821,7.04888e-18
