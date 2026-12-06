@@ -1,0 +1,8 @@
+配置,split,n_seeds,dice_pct,cldice_pct,thin_sens_pct,ep_diff_px,b0_err,数据来源,备注
+U-Net + Dice,test,3,89.55 ± 0.03,90.02 ± 0.06,72.23 ± 0.25,12.06 ± 2.06,30.87 ± 0.88,results/stats/seed_variability.csv,α=0 k=0
+U-Net + Dice+clDice,test,3,89.35 ± 0.04,90.19 ± 0.07,72.13 ± 0.30,16.83 ± 4.61,34.05 ± 2.44,results/stats/seed_variability.csv,α=0.3 k=11
+FR-UNet + Dice,test,3,85.67 ± 0.06,86.45 ± 0.06,65.51 ± 0.10,61.10 ± 3.53,56.59 ± 2.45,results/stats/seed_variability.csv,α=0 k=0
+FR-UNet + Dice+clDice,test,3,85.44 ± 0.08,87.35 ± 0.06,69.55 ± 0.34,99.69 ± 8.20,78.15 ± 4.90,results/stats/seed_variability.csv,α=0.3 k=13
+Frangi（传统方法）,test,1,22.69,19.40,48.13,56650.00,24438.04,results/metrics/frangi_r2048.csv,下限对照，单次运行
+U-Net + Dice + 闭运算 r=1,test,1,89.55,90.02,72.24,11.14,30.54,results/metrics/close_r1_from_unet_dice_a0_k0_r2048_patch_s.csv,C5 后处理对照，半径由 val 选出；仅种子 1
+人类上限（DRIVE 第二标注者）,DRIVE,—,,,,,,待 A10 产出 results/metrics/human_drive.csv,尚未完成

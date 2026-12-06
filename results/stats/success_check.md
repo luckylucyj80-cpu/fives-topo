@@ -4,7 +4,7 @@
 
 Holm 校正范围：`global`；bootstrap 1000 次，种子 2024。
 
-⚠️ 当前数据无法判定（缺少 clDice/Dice 配对对比，可能主实验配置未齐）。
-- **unet**：未通过；clDice 提升 +nan (CI 下限 +nan)，Dice 下降 +nan；提升达标=False，Dice 达标=False
+- **frunet**：未通过；clDice 提升 +0.00898 (CI 下限 +0.00809)，Dice 下降 +0.00228；提升达标=False，Dice 达标=True
+- **unet**：未通过；clDice 提升 +0.00169 (CI 下限 +0.00126)，Dice 下降 +0.00207；提升达标=False，Dice 达标=True
 
-> 假 run 结果一律不进报告；此处仅用于验证流水线能算出判定。
+> 本次判定全部基于真 run 的测试集指标，可直接引用。

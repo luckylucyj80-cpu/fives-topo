@@ -1,1 +1,12 @@
 term,coef,ci_low,ci_high,p
+Intercept,52.7348,41.6257,63.844,1.35415e-20
+"C(model, Treatment('unet'))[T.frunet]",27.1617,25.5179,28.8054,4.16745e-230
+"C(loss, Treatment('dice'))[T.dice_cldice]",3.185,1.54126,4.82874,0.000146021
+"C(disease, Treatment('N'))[T.A]",-15.757,-22.6305,-8.88338,7.02224e-06
+"C(disease, Treatment('N'))[T.D]",-13.2397,-20.323,-6.15629,0.000248882
+"C(disease, Treatment('N'))[T.G]",-18.3668,-25.608,-11.1256,6.64969e-07
+"C(model, Treatment('unet'))[T.frunet]:C(loss, Treatment('dice'))[T.dice_cldice]",18.245,15.9204,20.5696,2.12417e-53
+q_illum,0.550879,-6.10344,7.2052,0.871104
+q_blur,-2.41236,-9.88407,5.05935,0.526861
+q_contrast,2.33461,-9.73012,14.3993,0.704489
+Group Var,3.82937,2.8931,4.76564,1.08996e-15
