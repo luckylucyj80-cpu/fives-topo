@@ -3,6 +3,10 @@
 /results/runs/
 /results/qc/fov/
 /results/failure/cases/
+# 标注辅助图（定位图/总览图）：由 c_make_locator.py、c_make_overview.py 可随时重建，
+# 共约 8 MB，不进版本库
+/results/failure/locator/
+/results/failure/overview/
 *.pt
 *.pth
 *.npz
@@ -16,3 +20,11 @@ __pycache__/
 .env
 /results/qc/gt_border/
 /results/qc/preprocess/
+
+# 答辩 PPT 相关的一切都不进 Git（按组内决定，2026-12-06）
+# 包括：PPT 文件本身、修改说明、生成脚本、逐页内容草稿
+docs/期末汇报_*.pptx
+docs/期末汇报_*.md
+docs/PPT_CONTENT.md
+scripts/*_ppt.py
+scripts/build_ppt.py
