@@ -1,0 +1,17 @@
+run_group,param,icc,ci_low,ci_high,n
+unet+dice,fd,0.650786,0.52,0.74,200
+unet+dice,density,0.973749,0.97,0.98,200
+unet+dice,n_branch,0.31884,-0.09,0.66,200
+unet+dice,n_end,0.660646,0.52,0.76,200
+unet+dicecl,fd,0.668245,0.54,0.76,200
+unet+dicecl,density,0.97279,0.96,0.98,200
+unet+dicecl,n_branch,0.29271,-0.09,0.63,200
+unet+dicecl,n_end,0.610257,0.38,0.75,200
+frunet+dice,fd,0.480939,0.27,0.63,200
+frunet+dice,density,0.944475,0.91,0.96,200
+frunet+dice,n_branch,0.258973,-0.08,0.59,200
+frunet+dice,n_end,0.274841,-0.09,0.57,200
+frunet+dicecl,fd,0.506238,0.34,0.63,200
+frunet+dicecl,density,0.947872,0.93,0.96,200
+frunet+dicecl,n_branch,0.056381,-0.05,0.18,200
+frunet+dicecl,n_end,0.148186,-0.07,0.42,200

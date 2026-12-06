@@ -1,0 +1,9 @@
+model,param,group_cldice,group_dice,mean_err_cldice,mean_err_dice,mean_diff,better,wilcoxon_p,n
+unet,fd,unet+dicecl,unet+dice,0.019958,0.020222,-0.000264047,dice_cldice,0.872044,200
+unet,density,unet+dicecl,unet+dice,0.00504353,0.00493107,0.000112468,dice,4.13557e-05,200
+unet,n_branch,unet+dicecl,unet+dice,70.6667,68.3567,2.31,dice,3.33663e-11,200
+unet,n_end,unet+dicecl,unet+dice,26.9667,24.775,2.19167,dice,0.000274396,200
+frunet,fd,frunet+dicecl,frunet+dice,0.0339851,0.0371724,-0.00318731,dice_cldice,9.00568e-11,200
+frunet,density,frunet+dicecl,frunet+dice,0.00741399,0.00732761,8.63824e-05,dice,0.292338,200
+frunet,n_branch,frunet+dicecl,frunet+dice,434.443,75.0183,359.425,dice,1.35706e-30,200
+frunet,n_end,frunet+dicecl,frunet+dice,99.94,61.8167,38.1233,dice,1.51204e-34,200
