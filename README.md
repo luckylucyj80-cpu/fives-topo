@@ -101,6 +101,8 @@ data/raw/FIVES/
 └── Quality Assessment.xlsx
 ```
 
+**权重**未随仓库提供，可按第 4 节的命令重新训练得到。
+
 ## 3. 预处理与划分
 
 按顺序运行：
